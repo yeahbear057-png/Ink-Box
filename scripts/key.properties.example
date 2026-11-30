@@ -1,0 +1,6 @@
+# Copy to android/key.properties and fill in your release keystore details.
+# Never commit the real key.properties or keystore file.
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=moxiap
+storeFile=../keystore/moxiap-release.jks

@@ -1,0 +1,22 @@
+# 签名材料（私钥/证书绝不入库）
+signing/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.csr
+android/key.properties
+
+# CI 生成的证书副本
+cert.pfx
+
+# Flutter / IDE
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.idea/
+*.iml
+.vscode/

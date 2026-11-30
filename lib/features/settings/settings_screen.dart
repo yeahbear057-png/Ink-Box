@@ -1,0 +1,406 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/constants.dart';
+import '../../core/theme.dart';
+import '../../providers/app_providers.dart';
+import '../../services/update_service.dart';
+import 'settings_pages.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userAsync = ref.watch(currentUserProvider);
+    final isDesktop =
+        Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('系统设置')),
+      body: userAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('加载失败：$e')),
+        data: (user) => ListView(
+          children: [
+            _sectionTitle(context, '创作与智能'),
+            if (user?.role.canManageAiConfig ?? false)
+              ListTile(
+                leading: const Icon(Icons.smart_toy_outlined),
+                title: const Text('AI 模型配置'),
+                subtitle: const Text('自带 API Key，支持混元 / DeepSeek / OpenAI 等兼容端点'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AiConfigScreen()),
+                ),
+              ),
+            ListTile(
+              leading: const Icon(Icons.data_usage_outlined),
+              title: const Text('AI 用量额度'),
+              subtitle: const Text('查看今日用量并设置每日额度'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const UsageScreen()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud_sync_outlined),
+              title: const Text('云同步'),
+              subtitle: const Text('本地优先，可选接入云端多端同步'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SyncScreen()),
+              ),
+            ),
+            _sectionTitle(context, '内核与界面'),
+            ListTile(
+              leading: const Icon(Icons.books_outlined),
+              title: const Text('自研墨匣内核'),
+              subtitle: const Text('小说类型、命名风格与 AI 创作规则'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const KernelScreen()),
+              ),
+            ),
+            if (isDesktop)
+              ListTile(
+                leading: const Icon(Icons.dashboard_customize_outlined),
+                title: const Text('界面自定义'),
+                subtitle: const Text('功能栏位置：左侧 / 底部（仅桌面端）'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const InterfaceSettingsScreen()),
+                ),
+              ),
+            _sectionTitle(context, '账户与系统'),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('版本更新记录'),
+              subtitle: Text('当前版本 ${AppConstants.appVersion}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const UpdateScreen()),
+              ),
+            ),
+            if (user?.role.canManageUsers ?? false)
+              ListTile(
+                leading: const Icon(Icons.manage_accounts_outlined),
+                title: const Text('用户管理'),
+                subtitle: const Text('仅超级管理员可见'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const UserManageScreen()),
+                ),
+              ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('个人资料与安全'),
+              subtitle: Text(user?.displayName ?? ''),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: const Text('退出登录', style: TextStyle(color: Colors.red)),
+              onTap: () async {
+                await ref.read(authServiceProvider).logout();
+                ref.invalidate(currentUserProvider);
+              },
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: MoxiapTheme.cinnabar,
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+          ),
+        ),
+      );
+}
+
+/// 功能栏位置设置（仅桌面端）。
+class InterfaceSettingsScreen extends ConsumerWidget {
+  const InterfaceSettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(appPrefsProvider);
+    final isDesktop =
+        Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('界面自定义')),
+      body: !isDesktop
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'APP 端用户无自定义权限，功能栏固定为底部。界面自定义仅对 Windows / macOS / Linux 客户端开放。',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text('功能栏位置'),
+                RadioListTile<NavPosition>(
+                  title: const Text('左侧'),
+                  subtitle: const Text('经典桌面布局，适合宽屏'),
+                  value: NavPosition.left,
+                  groupValue: prefs.navPosition,
+                  onChanged: (v) async {
+                    if (v != null) {
+                      await ref
+                          .read(appPrefsProvider.notifier)
+                          .update(prefs.copyWith(navPosition: v));
+                    }
+                  },
+                ),
+                RadioListTile<NavPosition>(
+                  title: const Text('底部'),
+                  subtitle: const Text('更适合触屏或窄窗口'),
+                  value: NavPosition.bottom,
+                  groupValue: prefs.navPosition,
+                  onChanged: (v) async {
+                    if (v != null) {
+                      await ref
+                          .read(appPrefsProvider.notifier)
+                          .update(prefs.copyWith(navPosition: v));
+                    }
+                  },
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// 版本更新记录。
+class UpdateScreen extends ConsumerStatefulWidget {
+  const UpdateScreen({super.key});
+
+  @override
+  ConsumerState<UpdateScreen> createState() => _UpdateScreenState();
+}
+
+class _UpdateScreenState extends ConsumerState<UpdateScreen> {
+  UpdateInfo? _info;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    final endpoint = ref.read(appPrefsProvider).updateEndpoint;
+    final info = await ref.read(updateServiceProvider).check(endpoint: endpoint);
+    if (!mounted) return;
+    setState(() {
+      _info = info;
+      _checking = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(appPrefsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('版本更新记录')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _checking ? null : _check,
+        child: const Icon(Icons.refresh),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('当前版本：${AppConstants.appVersion}'),
+                  const SizedBox(height: 8),
+                  Text(_checking
+                      ? '正在检查…'
+                      : (_info?.hasUpdate ?? false
+                          ? '发现新版本：${_info?.version}'
+                          : '已是最新版本')),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: TextEditingController(text: prefs.updateEndpoint),
+            decoration: const InputDecoration(
+              labelText: '更新检查端点（可选）',
+              hintText: 'https://…/version',
+            ),
+            onSubmitted: (v) async {
+              await ref
+                  .read(appPrefsProvider.notifier)
+                  .update(prefs.copyWith(updateEndpoint: v.trim()));
+              await _check();
+            },
+          ),
+          const SizedBox(height: 16),
+          Text('更新日志', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(_info?.notes ?? AppConstants.versionLog.join('\n')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 云同步设置。
+class SyncScreen extends ConsumerStatefulWidget {
+  const SyncScreen({super.key});
+
+  @override
+  ConsumerState<SyncScreen> createState() => _SyncScreenState();
+}
+
+class _SyncScreenState extends ConsumerState<SyncScreen> {
+  late final TextEditingController _endpointController;
+  bool _syncing = false;
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    _endpointController =
+        TextEditingController(text: ref.read(appPrefsProvider).syncEndpoint);
+  }
+
+  @override
+  void dispose() {
+    _endpointController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final prefs = ref.read(appPrefsProvider);
+    await ref.read(appPrefsProvider.notifier).update(
+          prefs.copyWith(syncEndpoint: _endpointController.text.trim()),
+        );
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已保存')));
+    }
+  }
+
+  Future<void> _syncNow() async {
+    final prefs = ref.read(appPrefsProvider);
+    final user = await ref.read(currentUserProvider.future);
+    if (user == null) return;
+    if (!mounted) return;
+    setState(() {
+      _syncing = true;
+      _message = null;
+    });
+    final report = await ref.read(syncServiceProvider).run(
+          endpoint: _endpointController.text.trim(),
+          userId: user.id,
+        );
+    if (!mounted) return;
+    setState(() {
+      _syncing = false;
+      _message = report.toString();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(appPrefsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('云同步')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                '作品默认保存在本机。开启云同步后，变更会先写入本地队列，再推送到你配置的端点；'
+                '远端变更按时间戳执行后写覆盖。未配置端点时完全离线运行。',
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SwitchListTile(
+            title: const Text('启用云同步'),
+            value: prefs.syncEnabled,
+            onChanged: (v) async {
+              await ref
+                  .read(appPrefsProvider.notifier)
+                  .update(prefs.copyWith(syncEnabled: v));
+            },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _endpointController,
+            decoration: const InputDecoration(
+              labelText: '同步服务地址',
+              hintText: 'https://your-cloud-function.example.com/sync',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              OutlinedButton(onPressed: _save, child: const Text('保存设置')),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                onPressed: _syncing ? null : _syncNow,
+                icon: _syncing
+                    ? const SizedBox(
+                        height: 16,
+                        width: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.sync),
+                label: const Text('立即同步'),
+              ),
+            ],
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 16),
+            Text(_message!),
+          ],
+        ],
+      ),
+    );
+  }
+}

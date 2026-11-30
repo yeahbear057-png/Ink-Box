@@ -1,0 +1,91 @@
+name: 墨匣 · Windows 云签名构建（Azure Trusted Signing）
+
+# 手动触发。适用于没有 EV 硬件令牌、使用 Azure Trusted Signing 云签名的场景。
+# 与 release.yml 相互独立：默认出包用 release.yml（PFX），正式签名切换为本工作流。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.22.3'
+
+jobs:
+  windows-cloud-signing:
+    name: Windows 云签名安装包
+    runs-on: windows-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 生成 Windows 平台脚手架
+        shell: pwsh
+        run: flutter create --platforms=windows --project-name moxiap --org com.moxiap .
+
+      - name: 安装依赖
+        shell: pwsh
+        run: flutter pub get
+
+      - name: 静态分析
+        shell: pwsh
+        run: flutter analyze
+
+      - name: 构建 Windows Release
+        shell: pwsh
+        run: flutter build windows --release
+
+      - name: 云签名 EXE 与 DLL
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\build\windows\runner\Release
+          files-folder-filter: exe,dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: 打包便携版与安装程序（跳过本地签名与哈希）
+        shell: pwsh
+        run: .\scripts\package_windows.ps1 -ReleaseDir "build\windows\runner\Release" -SkipSign -SkipHash
+
+      - name: 云签名安装程序
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: 生成校验和
+        shell: pwsh
+        run: .\scripts\generate_checksums.ps1
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: moxiap-windows-cloud-signed
+          path: |
+            dist\*.exe
+            dist\*.zip
+            dist\SHA256SUMS.txt
+          if-no-files-found: error

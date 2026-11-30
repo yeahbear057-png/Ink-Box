@@ -1,0 +1,81 @@
+/// 全局常量与枚举定义。
+class AppConstants {
+  static const String appName = '墨匣';
+  static const String appVersion = '1.0.0';
+  static const int buildNumber = 1;
+  static const String dbName = 'moxiap.db';
+  static const int dbVersion = 1;
+
+  /// 首次启动创建的超级管理员账号，登录后请立即修改密码。
+  static const String defaultAdminUsername = 'admin';
+  static const String defaultAdminPassword = 'moxiap2026';
+
+  static const String prefCurrentUserId = 'current_user_id';
+  static const String prefNavPosition = 'nav_position';
+  static const String prefSyncEnabled = 'sync_enabled';
+  static const String prefSyncEndpoint = 'sync_endpoint';
+  static const String prefDailyTokenLimit = 'daily_token_limit';
+  static const String prefThemeMode = 'theme_mode';
+
+  static const List<String> versionLog = [
+    '1.0.0 — 首个正式版本：书籍创作、AI 续写、设定生成、三级大纲、内核与权限体系。',
+  ];
+}
+
+/// 用户角色：权限从高到低。
+enum UserRole { superAdmin, admin, user }
+
+extension UserRoleX on UserRole {
+  String get label => switch (this) {
+        UserRole.superAdmin => '超级管理员',
+        UserRole.admin => '管理员',
+        UserRole.user => '普通用户',
+      };
+
+  int get level => switch (this) {
+        UserRole.superAdmin => 3,
+        UserRole.admin => 2,
+        UserRole.user => 1,
+      };
+
+  bool get canManageUsers => this == UserRole.superAdmin;
+  bool get canManageAiConfig => level >= UserRole.admin.level;
+}
+
+/// 设定条目分类，对应需求中的角色 / 地名 / 势力 / 功法 / 丹药 / 武器等。
+enum SettingCategory {
+  characterName('角色取名'),
+  characterBackground('角色背景'),
+  characterPersonality('人物性格'),
+  characterRelationship('人物关系'),
+  bookName('书名'),
+  placeName('地名'),
+  faction('势力'),
+  skill('功法'),
+  elixir('丹药'),
+  weapon('武器'),
+  other('其他');
+
+  final String label;
+  const SettingCategory(this.label);
+}
+
+/// 大纲层级：大纲 → 细纲 → 章节纲。
+enum OutlineLevel { outline, detail, chapter }
+
+extension OutlineLevelX on OutlineLevel {
+  String get label => switch (this) {
+        OutlineLevel.outline => '大纲',
+        OutlineLevel.detail => '细纲',
+        OutlineLevel.chapter => '章节纲',
+      };
+
+  int get value => switch (this) {
+        OutlineLevel.outline => 0,
+        OutlineLevel.detail => 1,
+        OutlineLevel.chapter => 2,
+      };
+}
+
+/// 功能栏位置（仅桌面端可自定义）。
+enum NavPosition { left, bottom }

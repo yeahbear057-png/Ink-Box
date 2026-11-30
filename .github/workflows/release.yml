@@ -1,0 +1,127 @@
+name: 墨匣 · 签名安装包构建
+
+# 触发方式：推送 v* 标签，或在 Actions 页面手动触发。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # 固定 Flutter 版本，保证 CardThemeData / DropdownButtonFormField.initialValue 等 API 可用
+  FLUTTER_VERSION: '3.22.3'
+
+jobs:
+  # ---------------------------------------------------------------- Android
+  android:
+    name: Android 签名包
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 生成 Android 平台脚手架
+        run: flutter create --platforms=android --project-name moxiap --org com.moxiap .
+
+      - name: 安装依赖
+        run: flutter pub get
+
+      - name: 静态分析
+        run: flutter analyze
+
+      - name: 配置 Android 签名
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 scripts/setup_android_signing.py
+
+      - name: 构建 APK（按 ABI 分包）
+        run: flutter build apk --release --split-per-abi
+
+      - name: 构建 AAB（应用宝 / Google Play）
+        run: flutter build appbundle --release
+
+      - name: 上传 Android 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: moxiap-android
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- Windows
+  windows:
+    name: Windows 签名安装包
+    runs-on: windows-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 生成 Windows 平台脚手架
+        shell: pwsh
+        run: flutter create --platforms=windows --project-name moxiap --org com.moxiap .
+
+      - name: 安装依赖
+        shell: pwsh
+        run: flutter pub get
+
+      - name: 静态分析
+        shell: pwsh
+        run: flutter analyze
+
+      - name: 构建 Windows Release
+        shell: pwsh
+        run: flutter build windows --release
+
+      - name: 签名 EXE 并打包安装程序
+        shell: pwsh
+        env:
+          CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+          TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
+        run: |
+          if (-not $env:CERT_BASE64) { throw "缺少 Secret: WINDOWS_CERT_BASE64" }
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_BASE64))
+          .\scripts\package_windows.ps1 `
+            -ReleaseDir "build\windows\runner\Release" `
+            -CertPath "cert.pfx" `
+            -CertPassword $env:CERT_PASSWORD `
+            -Thumbprint $env:CERT_THUMBPRINT `
+            -TimestampUrl $env:TIMESTAMP_URL
+
+      - name: 上传 Windows 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: moxiap-windows
+          path: |
+            dist\*.exe
+            dist\*.zip
+            dist\SHA256SUMS.txt
+          if-no-files-found: error
