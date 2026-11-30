@@ -19,7 +19,7 @@
 
 ## 技术栈
 
-- Flutter 3.22+ / Dart 3.4+
+- Flutter 3.50+ / Dart 3.14+（CI 固定 3.50.1）
 - flutter_riverpod（状态管理）
 - sqflite + sqflite_common_ffi（本地数据库，桌面端走 FFI）
 - http（OpenAI 兼容协议 AI 客户端 / 云同步）
@@ -32,7 +32,7 @@
 
 ### 1. 环境要求
 
-- Flutter 3.22+（Dart 3.4+）
+- Flutter 3.50+（Dart 3.14+）
 - Windows 桌面构建：Visual Studio 2022（C++ 桌面开发工作负载）、CMake
 - Android 构建：JDK 17、Android SDK（API 34+）
 - iOS 构建（暂缓，本阶段可忽略）：macOS + Xcode 15+ + CocoaPods

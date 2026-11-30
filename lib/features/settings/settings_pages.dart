@@ -613,7 +613,7 @@ class KernelScreen extends StatelessWidget {
           ...NovelTypeLibrary.builtin.map(
             (t) => Card(
               child: ExpansionTile(
-                leading: const Icon(Icons.books_outlined),
+                leading: const Icon(Icons.menu_book_outlined),
                 title: Text(t.name),
                 subtitle: Text(t.description),
                 children: [

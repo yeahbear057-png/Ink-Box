@@ -59,7 +59,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
             _sectionTitle(context, '内核与界面'),
             ListTile(
-              leading: const Icon(Icons.books_outlined),
+              leading: const Icon(Icons.menu_book_outlined),
               title: const Text('自研墨匣内核'),
               subtitle: const Text('小说类型、命名风格与 AI 创作规则'),
               trailing: const Icon(Icons.chevron_right),

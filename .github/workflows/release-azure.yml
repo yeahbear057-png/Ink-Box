@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.22.3'
+  FLUTTER_VERSION: '3.50.1'
 
 jobs:
   windows-cloud-signing:
@@ -29,6 +29,10 @@ jobs:
       - name: 生成 Windows 平台脚手架
         shell: pwsh
         run: flutter create --platforms=windows --project-name moxiap --org com.moxiap .
+
+      - name: 移除脚手架默认测试文件
+        shell: pwsh
+        run: if (Test-Path test/widget_test.dart) { Remove-Item test/widget_test.dart }
 
       - name: 安装依赖
         shell: pwsh

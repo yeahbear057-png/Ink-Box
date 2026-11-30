@@ -29,7 +29,7 @@
 | `scripts/generate_signing_materials.py` | 生成本地签名材料 |
 | `scripts/setup_github_secrets.ps1` | 一键把材料写入 GitHub Secrets |
 
-Flutter 版本固定为 **3.22.3**，如需调整修改工作流中的 `FLUTTER_VERSION`。
+Flutter 版本固定为 **3.50.1**（Dart 3.14.0，代码使用 CardThemeData / DropdownButtonFormField.initialValue 等较新 API），如需调整修改工作流中的 `FLUTTER_VERSION`。
 
 ## 三、配置 GitHub Secrets
 

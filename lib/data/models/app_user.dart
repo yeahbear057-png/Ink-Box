@@ -35,9 +35,9 @@ class AppUser {
         createdAt: DateTime.fromMillisecondsSinceEpoch(m['createdAt'] as int),
       );
 
-  AppUser copyWith({String? displayName, String? passwordHash, UserRole? role}) => AppUser(
+  AppUser copyWith({String? username, String? displayName, String? passwordHash, UserRole? role}) => AppUser(
         id: id,
-        username: username,
+        username: username ?? this.username,
         displayName: displayName ?? this.displayName,
         passwordHash: passwordHash ?? this.passwordHash,
         role: role ?? this.role,

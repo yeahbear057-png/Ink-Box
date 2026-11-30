@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
@@ -50,9 +51,9 @@ class OutlineExporter {
       ..addFile(ArchiveFile('content.json', utf8.encode(content).length, utf8.encode(content)))
       ..addFile(
           ArchiveFile('metadata.json', utf8.encode(metadata).length, utf8.encode(metadata)));
-    final bytes = ZipEncoder.encode(archive);
+    final bytes = ZipEncoder().encode(archive);
     if (bytes == null) throw Exception('Xmind 压缩失败');
-    return _save('${book.title}.xmind', bytes, 'xmind');
+    return _save('${book.title}.xmind', Uint8List.fromList(bytes), 'xmind');
   }
 
   static String buildMarkdown(Book book, List<OutlineNode> nodes) {
@@ -70,7 +71,7 @@ class OutlineExporter {
   }
 
   static Future<String> exportMarkdown(Book book, List<OutlineNode> nodes) async {
-    return _save('${book.title}_大纲.md', utf8.encode(buildMarkdown(book, nodes)), 'md');
+    return _save('${book.title}_大纲.md', Uint8List.fromList(utf8.encode(buildMarkdown(book, nodes))), 'md');
   }
 
   static String buildOpml(Book book, List<OutlineNode> nodes) {
@@ -99,10 +100,10 @@ class OutlineExporter {
   }
 
   static Future<String> exportOpml(Book book, List<OutlineNode> nodes) async {
-    return _save('${book.title}_大纲.opml', utf8.encode(buildOpml(book, nodes)), 'opml');
+    return _save('${book.title}_大纲.opml', Uint8List.fromList(utf8.encode(buildOpml(book, nodes))), 'opml');
   }
 
-  static Future<String> _save(String fileName, List<int> bytes, String ext) async {
+  static Future<String> _save(String fileName, Uint8List bytes, String ext) async {
     String? path;
     try {
       path = await FilePicker.platform.saveFile(
