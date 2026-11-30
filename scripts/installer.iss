@@ -31,7 +31,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; CI 环境的 Inno Setup 6 默认不含中文语言包，使用内置英文保证出包成功。
+; 需要中文向导时，把 ChineseSimplified.isl 放到脚本同目录并改回下面这行：
+; Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "其他:"
