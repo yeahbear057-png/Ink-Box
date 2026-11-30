@@ -66,7 +66,8 @@ if (Test-Path $iss) {
     $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
     if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
     if (Test-Path $iscc) {
-        & $iscc "/DMyAppVersion=$Version" "/DRelativeReleaseDir=$ReleaseDir" $iss
+        $absReleaseDir = (Resolve-Path $ReleaseDir).Path
+        & $iscc "/DMyAppVersion=$Version" "/DRelativeReleaseDir=$absReleaseDir" $iss
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败" }
         $setupExe = Get-ChildItem -Path $dist -Filter "*Setup*.exe" | Select-Object -First 1
         if ($setupExe -and -not $SkipSign) {
