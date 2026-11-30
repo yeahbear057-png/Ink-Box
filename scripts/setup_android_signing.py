@@ -81,6 +81,12 @@ if (keystorePropertiesFile.exists()) {
     brace_at = text.find("{", android_idx)
     text = text[: brace_at + 1] + "\n" + signing_snippet + text[brace_at + 1 :]
 
+    text = re.sub(
+        r'compileSdkVersion\s+flutter\.compileSdkVersion',
+        'compileSdkVersion 36',
+        text,
+    )
+
     pattern = re.compile(r"(buildTypes\s*\{.*?release\s*\{)(.*?)(\})", re.S)
     match = pattern.search(text)
     if match:
@@ -145,6 +151,13 @@ if (keystorePropertiesFile.exists()) {
         sys.exit("build.gradle.kts 中未找到 android { 块")
     brace_at = text.find("{", android_idx)
     text = text[: brace_at + 1] + "\n" + signing_snippet + text[brace_at + 1 :]
+
+    # 部分插件（如新版 file_picker）要求 compileSdk >= 36
+    text = re.sub(
+        r'compileSdk\s*=\s*flutter\.compileSdkVersion',
+        'compileSdk = 36',
+        text,
+    )
 
     # 3) 把 release buildType 的 signingConfig 指向正式签名
     # Flutter 3.50 生成的是 `release { ... signingConfig = signingConfigs.getByName("debug") ... }`

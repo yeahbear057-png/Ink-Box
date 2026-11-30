@@ -116,8 +116,10 @@ jobs:
         run: |
           if (-not $env:CERT_BASE64) { throw "缺少 Secret: WINDOWS_CERT_BASE64" }
           [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_BASE64))
+          $releaseDir = "build\windows\runner\Release"
+          if (-not (Test-Path $releaseDir)) { $releaseDir = "build\windows\x64\runner\Release" }
           .\scripts\package_windows.ps1 `
-            -ReleaseDir "build\windows\runner\Release" `
+            -ReleaseDir $releaseDir `
             -CertPath "cert.pfx" `
             -CertPassword $env:CERT_PASSWORD `
             -Thumbprint $env:CERT_THUMBPRINT `

@@ -55,7 +55,7 @@ jobs:
           endpoint: ${{ vars.AZURE_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files-folder: ${{ github.workspace }}\build\windows\runner\Release
+          files-folder: ${{ github.workspace }}\build\windows\x64\runner\Release
           files-folder-filter: exe,dll
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -63,7 +63,10 @@ jobs:
 
       - name: 打包便携版与安装程序（跳过本地签名与哈希）
         shell: pwsh
-        run: .\scripts\package_windows.ps1 -ReleaseDir "build\windows\runner\Release" -SkipSign -SkipHash
+        run: |
+          $releaseDir = "build\windows\runner\Release"
+          if (-not (Test-Path $releaseDir)) { $releaseDir = "build\windows\x64\runner\Release" }
+          .\scripts\package_windows.ps1 -ReleaseDir $releaseDir -SkipSign -SkipHash
 
       - name: 云签名安装程序
         uses: azure/artifact-signing-action@v2
