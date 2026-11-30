@@ -1,7 +1,12 @@
 """在 CI 中配置 Android 正式签名。
 
 从环境变量读取 keystore（base64）与密码，写入 android/key.properties，
-并把 signingConfigs 注入 flutter create 生成的 android/app/build.gradle。
+并把签名配置注入 flutter create 生成的 android/app/build.gradle(.kts)。
+
+兼容两种格式：
+  - Flutter 3.50+ 默认生成 build.gradle.kts（Kotlin DSL）
+  - 旧版本生成 build.gradle（Groovy DSL）
+
 可重复执行，不会重复插入配置。
 """
 
@@ -14,9 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ANDROID = ROOT / "android"
 APP = ANDROID / "app"
-GRADLE = APP / "build.gradle"
 KEYSTORE = APP / "moxiap-release.p12"
 KEYPROPS = ANDROID / "key.properties"
+
+# Flutter 3.50+ 优先使用 Kotlin DSL
+GRADLE = APP / "build.gradle.kts" if (APP / "build.gradle.kts").exists() else APP / "build.gradle"
 
 
 def required(name: str) -> str:
@@ -24,6 +31,131 @@ def required(name: str) -> str:
     if not value:
         sys.exit(f"缺少环境变量或 Secret: {name}")
     return value
+
+
+def inject_groovy(text: str) -> str:
+    """注入 Groovy DSL (build.gradle) 签名配置。"""
+    if "signingConfigs" in text and "keystoreProperties" in text:
+        print("Groovy 签名配置已存在，跳过注入")
+        return text
+
+    props_snippet = """
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+"""
+    if "plugins {" in text:
+        idx = text.find("plugins {")
+        depth = 0
+        insert_at = None
+        for pos in range(idx, len(text)):
+            if text[pos] == "{":
+                depth += 1
+            elif text[pos] == "}":
+                depth -= 1
+                if depth == 0:
+                    insert_at = pos + 1
+                    break
+        if insert_at is None:
+            sys.exit("无法定位 plugins 块结束位置")
+        text = text[:insert_at] + "\n" + props_snippet + text[insert_at:]
+    else:
+        text = props_snippet + "\n" + text
+
+    signing_snippet = """
+    signingConfigs {
+        release {
+            keyAlias keystoreProperties['keyAlias']
+            keyPassword keystoreProperties['keyPassword']
+            storeFile file(keystoreProperties['storeFile'])
+            storePassword keystoreProperties['storePassword']
+            storeType 'PKCS12'
+        }
+    }
+"""
+    android_idx = text.find("android {")
+    if android_idx == -1:
+        sys.exit("build.gradle 中未找到 android { 块")
+    brace_at = text.find("{", android_idx)
+    text = text[: brace_at + 1] + "\n" + signing_snippet + text[brace_at + 1 :]
+
+    pattern = re.compile(r"(buildTypes\s*\{.*?release\s*\{)(.*?)(\})", re.S)
+    match = pattern.search(text)
+    if match:
+        body = match.group(2)
+        body = re.sub(r"signingConfig\s+signingConfigs\.debug\s*\n?", "", body)
+        body = "\n            signingConfig signingConfigs.release\n" + body
+        text = text[: match.start(2)] + body + text[match.end(2) :]
+    else:
+        print("警告: 未找到 buildTypes.release 块，请手动确认签名配置")
+    return text
+
+
+def inject_kotlin(text: str) -> str:
+    """注入 Kotlin DSL (build.gradle.kts) 签名配置。"""
+    if "signingConfigs" in text and "keystoreProperties" in text:
+        print("Kotlin DSL 签名配置已存在，跳过注入")
+        return text
+
+    # 1) 在 plugins 块之后插入读取 key.properties 的代码
+    props_snippet = """
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(keystorePropertiesFile.inputStream())
+}
+"""
+    if "plugins {" in text:
+        idx = text.find("plugins {")
+        depth = 0
+        insert_at = None
+        for pos in range(idx, len(text)):
+            if text[pos] == "{":
+                depth += 1
+            elif text[pos] == "}":
+                depth -= 1
+                if depth == 0:
+                    insert_at = pos + 1
+                    break
+        if insert_at is None:
+            sys.exit("无法定位 plugins 块结束位置")
+        text = text[:insert_at] + "\n" + props_snippet + text[insert_at:]
+    else:
+        text = props_snippet + "\n" + text
+
+    # 确保导入 Properties
+    if "import java.util.Properties" not in text:
+        text = "import java.util.Properties\n" + text
+
+    # 2) 在 android { 块内插入 signingConfigs
+    signing_snippet = """
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String
+            keyPassword = keystoreProperties["keyPassword"] as String
+            storeFile = file(keystoreProperties["storeFile"] as String)
+            storePassword = keystoreProperties["storePassword"] as String
+        }
+    }
+"""
+    android_idx = text.find("android {")
+    if android_idx == -1:
+        sys.exit("build.gradle.kts 中未找到 android { 块")
+    brace_at = text.find("{", android_idx)
+    text = text[: brace_at + 1] + "\n" + signing_snippet + text[brace_at + 1 :]
+
+    # 3) 把 release buildType 的 signingConfig 指向正式签名
+    # Flutter 3.50 生成的是 `release { ... signingConfig = signingConfigs.getByName("debug") ... }`
+    # 直接替换 debug 签名行即可（若有多处，只改 release 块内的）
+    text = text.replace(
+        'signingConfig = signingConfigs.getByName("debug")',
+        'signingConfig = signingConfigs.getByName("release")',
+    )
+    if 'signingConfigs.getByName("release")' not in text:
+        print("警告: 未找到 signingConfig 行，请手动确认签名配置")
+    return text
 
 
 def main() -> None:
@@ -41,7 +173,7 @@ def main() -> None:
     except Exception as exc:  # noqa: BLE001
         sys.exit(f"keystore base64 解码失败: {exc}")
 
-    # 写入 key.properties（storeFile 相对 android/app 目录）
+    # 写入 key.properties
     KEYPROPS.write_text(
         f"storePassword={store_password}\n"
         f"keyPassword={key_password}\n"
@@ -51,74 +183,13 @@ def main() -> None:
     )
 
     gradle_text = GRADLE.read_text(encoding="utf-8")
-    if "signingConfigs" in gradle_text and "keystoreProperties" in gradle_text:
-        print("signingConfigs 已存在，跳过注入")
-        return
-
-    # 1) 在 plugins 块之后插入读取 key.properties 的代码
-    props_snippet = """
-def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file('key.properties')
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-}
-"""
-    if "plugins {" in gradle_text:
-        insert_at = gradle_text.find("\n", gradle_text.find("plugins {"))
-        # 找到 plugins 块结束的 '}'
-        depth = 0
-        idx = gradle_text.find("plugins {")
-        for pos in range(idx, len(gradle_text)):
-            if gradle_text[pos] == "{":
-                depth += 1
-            elif gradle_text[pos] == "}":
-                depth -= 1
-                if depth == 0:
-                    insert_at = pos + 1
-                    break
-        gradle_text = (
-            gradle_text[:insert_at] + "\n" + props_snippet + gradle_text[insert_at:]
-        )
+    if GRADLE.suffix == ".kts":
+        new_text = inject_kotlin(gradle_text)
     else:
-        gradle_text = props_snippet + "\n" + gradle_text
+        new_text = inject_groovy(gradle_text)
 
-    # 2) 在 android { 块内插入 signingConfigs
-    signing_snippet = """
-    signingConfigs {
-        release {
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            storeFile file(keystoreProperties['storeFile'])
-            storePassword keystoreProperties['storePassword']
-            storeType 'PKCS12'
-        }
-    }
-"""
-    android_idx = gradle_text.find("android {")
-    if android_idx == -1:
-        sys.exit("build.gradle 中未找到 android { 块")
-    brace_at = gradle_text.find("{", android_idx)
-    gradle_text = (
-        gradle_text[: brace_at + 1] + "\n" + signing_snippet + gradle_text[brace_at + 1 :]
-    )
-
-    # 3) 把 release buildType 的 signingConfig 指向正式签名
-    pattern = re.compile(r"(buildTypes\s*\{.*?release\s*\{)(.*?)(\})", re.S)
-    match = pattern.search(gradle_text)
-    if match:
-        body = match.group(2)
-        # 去掉 debug 签名配置行
-        body = re.sub(r"signingConfig\s+signingConfigs\.debug\s*\n?", "", body)
-        body = re.sub(r"//.*\n", "", body)
-        body = "\n            signingConfig signingConfigs.release\n" + body
-        gradle_text = (
-            gradle_text[: match.start(2)] + body + gradle_text[match.end(2) :]
-        )
-    else:
-        print("警告: 未找到 buildTypes.release 块，请手动确认签名配置")
-
-    GRADLE.write_text(gradle_text, encoding="utf-8")
-    print(f"已配置签名: keystore -> {KEYSTORE}, 属性 -> {KEYPROPS}")
+    GRADLE.write_text(new_text, encoding="utf-8")
+    print(f"已配置签名: keystore -> {KEYSTORE}, 属性 -> {KEYPROPS}, 构建文件 -> {GRADLE.name}")
 
 
 if __name__ == "__main__":

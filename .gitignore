@@ -20,3 +20,18 @@ build/
 .idea/
 *.iml
 .vscode/
+
+# 本地生成的脚手架与临时日志（CI 会重新生成）
+android/
+ios/
+test/
+web/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+flutter_create.log
+analyze.log
+__pycache__/
+*.pyc
+analyze*.log
+pubspec.lock
