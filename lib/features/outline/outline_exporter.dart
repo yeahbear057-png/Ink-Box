@@ -104,22 +104,21 @@ class OutlineExporter {
   }
 
   static Future<String> _save(String fileName, Uint8List bytes, String ext) async {
-    String? path;
+    Uri? uri;
     try {
-      path = await FilePicker.platform.saveFile(
+      // file_picker 12+ 使用静态方法 FilePicker.saveFile，返回 Uri?
+      uri = await FilePicker.saveFile(
         dialogTitle: '导出大纲',
         fileName: fileName,
         bytes: bytes,
-        type: FileType.custom,
-        allowedExtensions: [ext],
       );
     } catch (_) {
-      path = null;
+      uri = null;
     }
-    if (path != null) {
-      final file = File(path);
+    if (uri != null) {
+      final file = File.fromUri(uri);
       if (!await file.exists()) await file.writeAsBytes(bytes);
-      return path;
+      return file.path;
     }
     final dir = await getApplicationDocumentsDirectory();
     final file = File('${dir.path}${Platform.pathSeparator}$fileName');
