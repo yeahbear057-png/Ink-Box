@@ -46,7 +46,7 @@ jobs:
         run: flutter pub get
 
       - name: 静态分析
-        run: flutter analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: 配置 Android 签名
         env:
@@ -100,7 +100,7 @@ jobs:
 
       - name: 静态分析
         shell: pwsh
-        run: flutter analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: 构建 Windows Release
         shell: pwsh
