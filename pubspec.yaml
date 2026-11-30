@@ -22,7 +22,7 @@ dependencies:
   uuid: ^4.4.2
   crypto: ^3.0.3
   archive: ^3.6.1
-  file_picker: ^8.0.7
+  file_picker: ^13.0.0
   intl: ^0.20.3
 
 dev_dependencies:
