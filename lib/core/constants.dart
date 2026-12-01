@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.0.4';
-  static const int buildNumber = 5;
+  static const String appVersion = '1.1.0';
+  static const int buildNumber = 6;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 2;
 
@@ -22,7 +22,7 @@ class AppConstants {
   static const String prefUpdateLastCheckAt = 'update_last_check_at';
 
   static const List<String> versionLog = [
-    '1.0.4 — 新增拆书：导入全文拆解人物、主线、暗线、时间线与分卷大纲，可导出 Xmind / Markdown / OPML；书籍新增标签体系，新建书籍改为类型下拉 + 标签多选。',
+    '1.1.0 — 新增拆书：导入全文拆解人物、主线、暗线、时间线与分卷大纲，可导出 Xmind / Markdown / OPML；书籍新增标签体系，新建书籍改为类型下拉 + 标签多选。',
     '1.0.3 — 界面改版「宣纸书阁」：宋体标题、朱砂书脊、细线分隔；新增今日码字 / 连续创作 / 累计字数统计条。',
     '1.0.2 — 修正腾讯 TokenHub 预设域名；模型配置新增「测试连接」，可当场定位 401/404；保存时清理 Key 空白并显示 Key 指纹。',
     '1.0.1 — 新增应用内更新：启动自动检查、每 6 小时后台检查，可在应用内下载并调起安装。',
