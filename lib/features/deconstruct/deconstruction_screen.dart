@@ -15,7 +15,10 @@ import 'deconstruction_exporter.dart';
 
 /// 拆书：导入全文 → AI 拆解人物/主线/暗线/时间线/设定/大纲 → 导出通用格式。
 class DeconstructionScreen extends ConsumerStatefulWidget {
-  const DeconstructionScreen({super.key});
+  const DeconstructionScreen({super.key, this.initialResult});
+
+  /// 直接打开一份已有拆解结果（用于测试与后续的「从档案打开」）。
+  final DeconstructionResult? initialResult;
 
   @override
   ConsumerState<DeconstructionScreen> createState() => _DeconstructionScreenState();
@@ -28,7 +31,7 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   double _progress = 0;
   String _status = '';
   String? _error;
-  DeconstructionResult? _result;
+  late DeconstructionResult? _result = widget.initialResult;
   List<DeconstructionResult> _history = const [];
   int _tab = 0;
   ExtractedText? _lastSource;
@@ -40,9 +43,13 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   }
 
   Future<void> _loadHistory() async {
-    final list = await _store.list();
-    if (!mounted) return;
-    setState(() => _history = list);
+    try {
+      final list = await _store.list();
+      if (!mounted) return;
+      setState(() => _history = list);
+    } catch (_) {
+      // 桌面端首次运行或目录不可写时静默失败，不影响导入与拆解。
+    }
   }
 
   // ---------------------------------------------------------------- 导入
@@ -1165,11 +1172,12 @@ class _CharacterCard extends StatelessWidget {
       _ => MoxiapTheme.jade,
     };
 
-    return Container(
-      decoration: BoxDecoration(
-        color: MoxiapTheme.paperCard,
-        border: Border.all(color: MoxiapTheme.paperLine),
+    return Material(
+      color: MoxiapTheme.paperCard,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(3),
+        side: const BorderSide(color: MoxiapTheme.paperLine),
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
