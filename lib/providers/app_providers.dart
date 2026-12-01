@@ -80,7 +80,7 @@ class AppPrefsNotifier extends StateNotifier<AppPrefs> {
       syncEnabled: prefs.getBool(AppConstants.prefSyncEnabled) ?? false,
       syncEndpoint: prefs.getString(AppConstants.prefSyncEndpoint) ?? '',
       dailyTokenLimit: prefs.getInt(AppConstants.prefDailyTokenLimit) ?? 200000,
-      updateEndpoint: prefs.getString('update_endpoint') ?? '',
+      updateEndpoint: prefs.getString(AppConstants.prefUpdateEndpoint) ?? '',
     );
   }
 
@@ -91,7 +91,7 @@ class AppPrefsNotifier extends StateNotifier<AppPrefs> {
     await prefs.setBool(AppConstants.prefSyncEnabled, value.syncEnabled);
     await prefs.setString(AppConstants.prefSyncEndpoint, value.syncEndpoint);
     await prefs.setInt(AppConstants.prefDailyTokenLimit, value.dailyTokenLimit);
-    await prefs.setString('update_endpoint', value.updateEndpoint);
+    await prefs.setString(AppConstants.prefUpdateEndpoint, value.updateEndpoint);
   }
 }
 

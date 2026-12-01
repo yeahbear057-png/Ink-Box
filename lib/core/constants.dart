@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.0.0';
-  static const int buildNumber = 1;
+  static const String appVersion = '1.0.1';
+  static const int buildNumber = 2;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 1;
 
@@ -16,8 +16,13 @@ class AppConstants {
   static const String prefSyncEndpoint = 'sync_endpoint';
   static const String prefDailyTokenLimit = 'daily_token_limit';
   static const String prefThemeMode = 'theme_mode';
+  static const String prefUpdateEndpoint = 'update_endpoint';
+  static const String prefUpdateSkippedVersion = 'update_skipped_version';
+  static const String prefUpdateLastPromptAt = 'update_last_prompt_at';
+  static const String prefUpdateLastCheckAt = 'update_last_check_at';
 
   static const List<String> versionLog = [
+    '1.0.1 — 新增应用内更新：启动自动检查、每 6 小时后台检查，可在应用内下载并调起安装。',
     '1.0.0 — 首个正式版本：书籍创作、AI 续写、设定生成、三级大纲、内核与权限体系。',
   ];
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme.dart';
 import 'features/auth/auth_gate.dart';
+import 'features/update/update_prompt_gate.dart';
 
 class MoxiapApp extends ConsumerWidget {
   const MoxiapApp({super.key});
@@ -15,7 +16,7 @@ class MoxiapApp extends ConsumerWidget {
       theme: MoxiapTheme.light,
       darkTheme: MoxiapTheme.dark,
       themeMode: ThemeMode.system,
-      home: const AuthGate(),
+      home: const UpdatePromptGate(child: AuthGate()),
     );
   }
 }

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../providers/app_providers.dart';
-import '../../services/update_service.dart';
+import '../../providers/update_controller.dart';
 import 'settings_pages.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -198,7 +198,7 @@ class InterfaceSettingsScreen extends ConsumerWidget {
   }
 }
 
-/// 版本更新记录。
+/// 版本更新记录与应用内更新。
 class UpdateScreen extends ConsumerStatefulWidget {
   const UpdateScreen({super.key});
 
@@ -207,35 +207,65 @@ class UpdateScreen extends ConsumerStatefulWidget {
 }
 
 class _UpdateScreenState extends ConsumerState<UpdateScreen> {
-  UpdateInfo? _info;
-  bool _checking = false;
+  late final TextEditingController _endpointController;
 
   @override
   void initState() {
     super.initState();
-    _check();
-  }
-
-  Future<void> _check() async {
-    setState(() => _checking = true);
-    final endpoint = ref.read(appPrefsProvider).updateEndpoint;
-    final info = await ref.read(updateServiceProvider).check(endpoint: endpoint);
-    if (!mounted) return;
-    setState(() {
-      _info = info;
-      _checking = false;
+    _endpointController = TextEditingController(
+      text: ref.read(appPrefsProvider).updateEndpoint,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final saved = ref.read(appPrefsProvider).updateEndpoint;
+      if (saved.isNotEmpty && _endpointController.text.isEmpty) {
+        _endpointController.text = saved;
+      }
+      ref.read(updateControllerProvider.notifier).check();
     });
   }
 
   @override
+  void dispose() {
+    _endpointController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveAndCheck() async {
+    final prefs = ref.read(appPrefsProvider);
+    await ref.read(appPrefsProvider.notifier).update(
+          prefs.copyWith(updateEndpoint: _endpointController.text.trim()),
+        );
+    await ref.read(updateControllerProvider.notifier).check();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final prefs = ref.watch(appPrefsProvider);
+    final state = ref.watch(updateControllerProvider);
+    final controller = ref.read(updateControllerProvider.notifier);
+    final theme = Theme.of(context);
+    final info = state.info;
+    final downloading = state.phase == UpdatePhase.downloading;
+
+    final status = switch (state.phase) {
+      UpdatePhase.checking => '正在检查…',
+      UpdatePhase.upToDate => '已是最新版本',
+      UpdatePhase.available => '发现新版本 ${info?.version ?? ''}',
+      UpdatePhase.downloading => state.progress >= 0
+          ? '正在下载 ${(state.progress * 100).toStringAsFixed(0)}%'
+          : '正在下载…',
+      UpdatePhase.downloaded => '更新包已下载，可以安装',
+      UpdatePhase.installing => '正在调起安装…',
+      UpdatePhase.error => '检查或下载失败',
+      UpdatePhase.idle => '尚未检查',
+    };
+
+    final canDownload = state.phase == UpdatePhase.available &&
+        (info?.downloadUrl?.isNotEmpty ?? false);
+    final canInstall = state.phase == UpdatePhase.downloaded;
+
     return Scaffold(
       appBar: AppBar(title: const Text('版本更新记录')),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _checking ? null : _check,
-        child: const Icon(Icons.refresh),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -245,38 +275,87 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('当前版本：${AppConstants.appVersion}'),
+                  const Text('当前版本：${AppConstants.appVersion}'),
                   const SizedBox(height: 8),
-                  Text(_checking
-                      ? '正在检查…'
-                      : (_info?.hasUpdate ?? false
-                          ? '发现新版本：${_info?.version}'
-                          : '已是最新版本')),
+                  Text(status),
+                  if (state.message != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      state.message!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ],
+                  if (downloading) ...[
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(
+                      value: state.progress >= 0 ? state.progress : null,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      state.total != null
+                          ? '${(state.received / 1024 / 1024).toStringAsFixed(1)} / '
+                              '${(state.total! / 1024 / 1024).toStringAsFixed(1)} MB'
+                          : '${(state.received / 1024 / 1024).toStringAsFixed(1)} MB',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: state.busy
+                            ? null
+                            : () => controller.check(),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('检查更新'),
+                      ),
+                      if (canDownload)
+                        FilledButton.icon(
+                          onPressed: controller.download,
+                          icon: const Icon(Icons.download_outlined),
+                          label: const Text('下载更新'),
+                        ),
+                      if (canInstall)
+                        FilledButton.icon(
+                          onPressed: controller.installDownloaded,
+                          icon: const Icon(Icons.system_update_alt),
+                          label: const Text('立即安装'),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
           TextField(
-            controller: TextEditingController(text: prefs.updateEndpoint),
+            controller: _endpointController,
             decoration: const InputDecoration(
-              labelText: '更新检查端点（可选）',
-              hintText: 'https://…/version',
+              labelText: '更新检查端点',
+              hintText: 'https://your-host.com/update',
+              helperText: '填写版本信息所在目录，应用会请求 {端点}/version；留空则不检查',
             ),
-            onSubmitted: (v) async {
-              await ref
-                  .read(appPrefsProvider.notifier)
-                  .update(prefs.copyWith(updateEndpoint: v.trim()));
-              await _check();
-            },
+            onSubmitted: (_) => _saveAndCheck(),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _saveAndCheck,
+              child: const Text('保存并检查'),
+            ),
           ),
           const SizedBox(height: 16),
-          Text('更新日志', style: Theme.of(context).textTheme.titleMedium),
+          Text('更新日志', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(_info?.notes ?? AppConstants.versionLog.join('\n')),
+              child: Text(
+                info?.notes ?? AppConstants.versionLog.join('\n'),
+              ),
             ),
           ),
         ],
@@ -323,7 +402,6 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   }
 
   Future<void> _syncNow() async {
-    final prefs = ref.read(appPrefsProvider);
     final user = await ref.read(currentUserProvider.future);
     if (user == null) return;
     if (!mounted) return;

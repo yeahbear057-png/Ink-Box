@@ -13,6 +13,7 @@
 import base64
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -21,6 +22,10 @@ ANDROID = ROOT / "android"
 APP = ANDROID / "app"
 KEYSTORE = APP / "moxiap-release.p12"
 KEYPROPS = ANDROID / "key.properties"
+
+# 应用内更新所需的 Android 原生补丁（Manifest / MainActivity / FileProvider 路径）。
+# android/ 目录被 gitignore，CI 每次 flutter create 重新生成，因此必须在此处覆盖。
+PATCHES = ROOT / "platform_patches" / "android"
 
 # Flutter 3.50+ 优先使用 Kotlin DSL
 GRADLE = APP / "build.gradle.kts" if (APP / "build.gradle.kts").exists() else APP / "build.gradle"
@@ -96,7 +101,39 @@ if (keystorePropertiesFile.exists()) {
         text = text[: match.start(2)] + body + text[match.end(2) :]
     else:
         print("警告: 未找到 buildTypes.release 块，请手动确认签名配置")
+
+    # 注入 FileProvider 所需的 androidx.core 依赖（应用内安装 APK）
+    if "androidx.core:core-ktx" not in text:
+        dependency = "    implementation 'androidx.core:core-ktx:1.13.1'"
+        if re.search(r"dependencies\s*\{", text):
+            text = re.sub(
+                r"(dependencies\s*\{)",
+                lambda m: m.group(1) + "\n" + dependency,
+                text,
+                count=1,
+            )
+        else:
+            text = text.rstrip() + "\n\ndependencies {\n" + dependency + "\n}\n"
     return text
+
+
+def apply_android_patches() -> None:
+    """把应用内更新所需的原生文件覆盖到 flutter create 生成的 android/ 目录。"""
+    if not PATCHES.exists():
+        print(f"未找到 Android 补丁目录 {PATCHES}，跳过")
+        return
+
+    applied = 0
+    for src in PATCHES.rglob("*"):
+        if not src.is_file():
+            continue
+        relative = src.relative_to(PATCHES)
+        target = ANDROID / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, target)
+        applied += 1
+        print(f"已应用 Android 补丁: {relative}")
+    print(f"Android 补丁应用完成，共 {applied} 个文件")
 
 
 def inject_kotlin(text: str) -> str:
@@ -168,6 +205,19 @@ if (keystorePropertiesFile.exists()) {
     )
     if 'signingConfigs.getByName("release")' not in text:
         print("警告: 未找到 signingConfig 行，请手动确认签名配置")
+
+    # 4) 注入 FileProvider 所需的 androidx.core 依赖（应用内安装 APK）
+    if "androidx.core:core-ktx" not in text:
+        dependency = '    implementation("androidx.core:core-ktx:1.13.1")'
+        if re.search(r"dependencies\s*\{", text):
+            text = re.sub(
+                r"(dependencies\s*\{)",
+                lambda m: m.group(1) + "\n" + dependency,
+                text,
+                count=1,
+            )
+        else:
+            text = text.rstrip() + "\n\ndependencies {\n" + dependency + "\n}\n"
     return text
 
 
@@ -179,6 +229,9 @@ def main() -> None:
 
     if not GRADLE.exists():
         sys.exit(f"未找到 {GRADLE}，请先执行 flutter create --platforms=android")
+
+    # 覆盖应用内更新所需的原生文件
+    apply_android_patches()
 
     # 写入 keystore
     try:

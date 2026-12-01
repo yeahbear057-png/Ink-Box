@@ -22,10 +22,11 @@ build/
 .vscode/
 
 # 本地生成的脚手架与临时日志（CI 会重新生成）
-android/
-ios/
-test/
-web/
+# 只忽略仓库根目录，避免误伤 platform_patches/android 等补丁目录
+/android/
+/ios/
+/test/
+/web/
 .flutter-plugins
 .flutter-plugins-dependencies
 .metadata
@@ -35,3 +36,6 @@ __pycache__/
 *.pyc
 analyze*.log
 pubspec.lock
+
+# 本地下载的 CI 产物
+build_output/
