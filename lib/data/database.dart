@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../core/constants.dart';
 import '../core/crypto_utils.dart';
 
-/// SQLite 数据库单例，负责建表与首次启动初始化。
+/// SQLite 数据库单例，负责建表、升级与首次启动初始化。
 class AppDatabase {
   static final AppDatabase _instance = AppDatabase._internal();
   factory AppDatabase() => _instance;
@@ -24,7 +24,21 @@ class AppDatabase {
       path,
       version: AppConstants.dbVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
+  }
+
+  /// 版本迁移：逐版累加，必须保持幂等。
+  ///
+  /// v2：books 增加 tags 列（标签体系）。
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      final columns = await db.rawQuery('PRAGMA table_info(books)');
+      final hasTags = columns.any((c) => c['name'] == 'tags');
+      if (!hasTags) {
+        await db.execute("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+      }
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -35,6 +49,7 @@ class AppDatabase {
         title TEXT NOT NULL,
         author TEXT NOT NULL,
         genre TEXT NOT NULL,
+        tags TEXT NOT NULL DEFAULT '',
         description TEXT NOT NULL,
         coverPath TEXT,
         status INTEGER NOT NULL DEFAULT 0,

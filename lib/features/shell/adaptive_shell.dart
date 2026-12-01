@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../providers/app_providers.dart';
+import '../deconstruct/deconstruction_screen.dart';
 import '../generator/generator_screen.dart';
 import '../library/library_screen.dart';
 import '../outline/outline_screen.dart';
@@ -20,6 +21,7 @@ const List<_NavItem> _navItems = [
   _NavItem(Icons.menu_book_outlined, '书籍库'),
   _NavItem(Icons.person_search_outlined, '设定'),
   _NavItem(Icons.account_tree_outlined, '大纲'),
+  _NavItem(Icons.auto_stories_outlined, '拆书'),
   _NavItem(Icons.settings_outlined, '设置'),
 ];
 
@@ -48,6 +50,7 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
       0 => const LibraryScreen(),
       1 => const GeneratorScreen(),
       2 => const OutlineScreen(),
+      3 => const DeconstructionScreen(),
       _ => const SettingsScreen(),
     };
 

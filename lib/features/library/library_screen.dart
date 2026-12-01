@@ -7,6 +7,7 @@ import '../../data/models/book.dart';
 import '../../data/models/writing_stats.dart';
 import '../../providers/app_providers.dart';
 import '../editor/editor_screen.dart';
+import 'new_book_dialog.dart';
 
 /// 书籍库（方案 A · 宣纸书阁）：宋体标题、朱砂书脊、细线分隔、统计条。
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -42,62 +43,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _createBook() async {
-    final titleCtrl = TextEditingController();
-    final authorCtrl = TextEditingController();
-    final genreCtrl = TextEditingController(text: '玄幻');
-    final descCtrl = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('新建书籍'),
-        content: SizedBox(
-          width: 380,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: '书名 *', hintText: '例如：星海之墟'),
-                ),
-                const SizedBox(height: 12),
-                TextField(controller: authorCtrl, decoration: const InputDecoration(labelText: '作者')),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: genreCtrl,
-                  decoration: const InputDecoration(labelText: '小说类型', hintText: '玄幻 / 仙侠 / 都市 / 科幻 …'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: descCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: '简介'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('创 建')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    if (titleCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('书名不能为空')));
-      return;
-    }
+    final draft = await showNewBookDialog(context);
+    if (draft == null || !mounted) return;
 
     final now = DateTime.now();
     final book = Book(
       id: const Uuid().v4(),
-      title: titleCtrl.text.trim(),
-      author: authorCtrl.text.trim(),
-      genre: genreCtrl.text.trim(),
-      description: descCtrl.text.trim(),
+      title: draft.title,
+      author: draft.author,
+      genre: draft.genre,
+      tags: draft.tags,
+      description: draft.description,
       createdAt: now,
       updatedAt: now,
     );
@@ -140,6 +96,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (query.isEmpty) return true;
       return b.title.toLowerCase().contains(query) ||
           b.genre.toLowerCase().contains(query) ||
+          b.tags.any((t) => t.toLowerCase().contains(query)) ||
           b.description.toLowerCase().contains(query);
     }).toList();
 
@@ -564,6 +521,45 @@ class _BookRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: MoxiapTheme.caption(size: 11.5, spacing: .8),
                     ),
+                    if (book.tags.isNotEmpty) ...[
+                      const SizedBox(height: 9),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: <Widget>[
+                          ...book.tags.take(4).map(
+                                (t) => Container(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: MoxiapTheme.paperLine),
+                                    borderRadius: BorderRadius.circular(2),
+                                    color: MoxiapTheme.paperCardSoft,
+                                  ),
+                                  child: Text(
+                                    t,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: MoxiapTheme.inkMuted,
+                                      letterSpacing: .4,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          if (book.tags.length > 4)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                '+${book.tags.length - 4}',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: MoxiapTheme.inkFaint,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                     if (words > 0) ...[
                       const SizedBox(height: 13),
                       Container(
