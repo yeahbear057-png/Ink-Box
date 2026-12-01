@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.0.1';
-  static const int buildNumber = 2;
+  static const String appVersion = '1.0.2';
+  static const int buildNumber = 3;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 1;
 
@@ -22,6 +22,7 @@ class AppConstants {
   static const String prefUpdateLastCheckAt = 'update_last_check_at';
 
   static const List<String> versionLog = [
+    '1.0.2 — 修正腾讯 TokenHub 预设域名；模型配置新增「测试连接」，可当场定位 401/404；保存时清理 Key 空白并显示 Key 指纹。',
     '1.0.1 — 新增应用内更新：启动自动检查、每 6 小时后台检查，可在应用内下载并调起安装。',
     '1.0.0 — 首个正式版本：书籍创作、AI 续写、设定生成、三级大纲、内核与权限体系。',
   ];

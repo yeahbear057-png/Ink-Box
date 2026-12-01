@@ -11,6 +11,18 @@ import '../../data/models/app_user.dart';
 import '../../data/models/usage_record.dart';
 import '../../domain/kernel/novel_types.dart';
 import '../../providers/app_providers.dart';
+import '../../services/ai_service.dart';
+
+/// 去掉 Key 里的所有空白字符（含从控制台复制带入的换行），避免隐藏字符导致 401。
+String _cleanKey(String raw) => raw.replaceAll(RegExp(r'\s'), '');
+
+/// Key 指纹：首 5 位 + 尾 4 位，便于和后台掩码比对。
+String keyFingerprint(String key) {
+  final k = _cleanKey(key);
+  if (k.isEmpty) return '未填写';
+  if (k.length <= 12) return '$k（长度 ${k.length}，疑似复制不完整）';
+  return '${k.substring(0, 5)}…${k.substring(k.length - 4)}（${k.length} 位）';
+}
 
 /// AI 模型配置：用户自带 API Key，可对接任意 OpenAI 兼容端点。
 class AiConfigScreen extends ConsumerStatefulWidget {
@@ -50,7 +62,9 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                     color: c.isDefault ? Colors.amber : null,
                   ),
                   title: Text(c.name),
-                  subtitle: Text('${c.model}\n${c.baseUrl}'),
+                  subtitle: Text(
+                    '${c.model}  ·  Key ${keyFingerprint(c.apiKey)}\n${c.baseUrl}',
+                  ),
                   isThreeLine: true,
                   trailing: PopupMenuButton<String>(
                     onSelected: (v) async {
@@ -83,11 +97,27 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
 
   Future<void> _showEditor(AiConfig? existing) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final baseCtrl = TextEditingController(text: existing?.baseUrl ?? 'https://api.hunyuan.cloud.tencent.com/v1');
+    final baseCtrl = TextEditingController(
+        text: existing?.baseUrl ?? 'https://tokenhub.tencentmaas.com/v1');
     final keyCtrl = TextEditingController(text: existing?.apiKey ?? '');
-    final modelCtrl = TextEditingController(text: existing?.model ?? 'hunyuan-turbo');
+    final modelCtrl = TextEditingController(text: existing?.model ?? 'hy4-flash');
     var maxTokens = existing?.maxTokens ?? 2048;
     var temperature = existing?.temperature ?? 0.8;
+    var obscureKey = true;
+    var testing = false;
+    var testMessage = '';
+    var testPassed = false;
+
+    AiConfig draft() => (existing ??
+            AiConfig(id: const Uuid().v4(), name: '', baseUrl: '', apiKey: '', model: ''))
+        .copyWith(
+      name: nameCtrl.text.trim(),
+      baseUrl: baseCtrl.text.trim(),
+      apiKey: _cleanKey(keyCtrl.text),
+      model: modelCtrl.text.trim(),
+      maxTokens: maxTokens,
+      temperature: temperature,
+    );
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -110,36 +140,75 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     ActionChip(
-                      label: const Text('腾讯混元'),
-                      onPressed: () {
-                        baseCtrl.text = 'https://api.hunyuan.cloud.tencent.com/v1';
-                        modelCtrl.text = 'hunyuan-turbo';
-                      },
+                      label: const Text('腾讯 TokenHub（按量）'),
+                      onPressed: () => setStateSheet(() {
+                        baseCtrl.text = 'https://tokenhub.tencentmaas.com/v1';
+                        modelCtrl.text = 'hy4-flash';
+                        testMessage = '';
+                      }),
+                    ),
+                    ActionChip(
+                      label: const Text('腾讯 Token Plan'),
+                      onPressed: () => setStateSheet(() {
+                        baseCtrl.text = 'https://tokenhub.tencentmaas.com/plan/v3';
+                        modelCtrl.text = 'hy4-flash';
+                        testMessage = '';
+                      }),
                     ),
                     ActionChip(
                       label: const Text('DeepSeek'),
-                      onPressed: () {
+                      onPressed: () => setStateSheet(() {
                         baseCtrl.text = 'https://api.deepseek.com/v1';
                         modelCtrl.text = 'deepseek-chat';
-                      },
+                        testMessage = '';
+                      }),
                     ),
                     ActionChip(
                       label: const Text('OpenAI'),
-                      onPressed: () {
+                      onPressed: () => setStateSheet(() {
                         baseCtrl.text = 'https://api.openai.com/v1';
                         modelCtrl.text = 'gpt-4o-mini';
-                      },
+                        testMessage = '';
+                      }),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: '配置名称 *')),
                 const SizedBox(height: 12),
-                TextField(controller: baseCtrl, decoration: const InputDecoration(labelText: 'API Base URL *', hintText: 'https://…/v1')),
+                TextField(
+                  controller: baseCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'API Base URL *',
+                    hintText: 'https://tokenhub.tencentmaas.com/v1',
+                    helperText: '只填到 /v1 或 /plan/v3，不要带 /chat/completions',
+                  ),
+                ),
                 const SizedBox(height: 12),
-                TextField(controller: keyCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'API Key *')),
+                TextField(
+                  controller: keyCtrl,
+                  obscureText: obscureKey,
+                  decoration: InputDecoration(
+                    labelText: 'API Key *',
+                    hintText: '整段粘贴，勿手动框选掩码文本',
+                    suffixIcon: IconButton(
+                      icon: Icon(obscureKey ? Icons.visibility_off : Icons.visibility),
+                      onPressed: () => setStateSheet(() => obscureKey = !obscureKey),
+                    ),
+                  ),
+                  onChanged: (_) => setStateSheet(() => testMessage = ''),
+                ),
+                if (keyCtrl.text.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 4),
+                    child: Text(
+                      '当前 Key：${keyFingerprint(_cleanKey(keyCtrl.text))}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: '模型名称 *')),
                 const SizedBox(height: 12),
@@ -160,17 +229,99 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                   onChanged: (v) => setStateSheet(() => temperature = v),
                 ),
                 const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('保存'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: testing
+                            ? null
+                            : () async {
+                                if (baseCtrl.text.trim().isEmpty ||
+                                    keyCtrl.text.trim().isEmpty ||
+                                    modelCtrl.text.trim().isEmpty) {
+                                  setStateSheet(() {
+                                    testMessage = '请先填写 Base URL、API Key 和模型名称';
+                                    testPassed = false;
+                                  });
+                                  return;
+                                }
+                                setStateSheet(() {
+                                  testing = true;
+                                  testMessage = '';
+                                });
+                                String msg;
+                                var passed = false;
+                                try {
+                                  msg = await ref
+                                      .read(aiServiceProvider)
+                                      .testConnection(draft());
+                                  passed = true;
+                                } catch (e) {
+                                  msg = e is AiException ? e.message : e.toString();
+                                }
+                                if (!ctx.mounted) return;
+                                setStateSheet(() {
+                                  testing = false;
+                                  testMessage = msg;
+                                  testPassed = passed;
+                                });
+                              },
+                        icon: testing
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(testPassed ? Icons.check_circle : Icons.bolt),
+                        label: Text(testing ? '测试中…' : '测试连接'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('保存'),
+                      ),
+                    ),
+                  ],
                 ),
+                if (testMessage.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: testPassed
+                          ? Colors.green.withValues(alpha: 0.08)
+                          : Theme.of(context).colorScheme.error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      testMessage,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: testPassed
+                            ? Colors.green.shade800
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true) {
+      if (mounted &&
+          (keyCtrl.text.trim() != (existing?.apiKey ?? '') ||
+              nameCtrl.text.trim() != (existing?.name ?? ''))) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已取消，修改未保存')),
+        );
+      }
+      return;
+    }
     if (nameCtrl.text.trim().isEmpty ||
         baseCtrl.text.trim().isEmpty ||
         keyCtrl.text.trim().isEmpty ||
@@ -190,7 +341,7 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
         .copyWith(
           name: nameCtrl.text.trim(),
           baseUrl: baseCtrl.text.trim(),
-          apiKey: keyCtrl.text.trim(),
+          apiKey: _cleanKey(keyCtrl.text),
           model: modelCtrl.text.trim(),
           maxTokens: maxTokens,
           temperature: temperature,
@@ -199,6 +350,11 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
     await ref.read(repositoryProvider).saveAiConfig(config);
     ref.invalidate(aiConfigsProvider);
     ref.invalidate(defaultAiConfigProvider);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已保存：${config.model} · Key ${keyFingerprint(config.apiKey)}')),
+      );
+    }
   }
 }
 
