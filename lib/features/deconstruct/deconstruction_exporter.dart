@@ -361,9 +361,13 @@ class DeconstructionExporter {
       uri = null;
     }
     if (uri != null) {
-      final file = File.fromUri(uri);
-      if (!await file.exists()) await file.writeAsBytes(bytes);
-      return file.path;
+      try {
+        final file = File.fromUri(uri);
+        if (!await file.exists()) await file.writeAsBytes(bytes);
+        return file.path;
+      } catch (_) {
+        // content:// 等非文件 URI 无法用 File 写入，回落到应用文档目录。
+      }
     }
     final dir = await getApplicationDocumentsDirectory();
     final file = File('${dir.path}${Platform.pathSeparator}$fileName');

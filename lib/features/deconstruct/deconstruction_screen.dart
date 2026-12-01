@@ -420,7 +420,11 @@ class _Header extends StatelessWidget {
     return wide
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: [title, const Spacer(), actions],
+            children: [
+              Expanded(child: title),
+              const SizedBox(width: 24),
+              Flexible(child: actions),
+            ],
           )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -829,7 +833,11 @@ class _ResultHeader extends StatelessWidget {
       child: wide
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.center,
-              children: [Expanded(child: info), const SizedBox(width: 16), actions],
+              children: [
+                Expanded(child: info),
+                const SizedBox(width: 20),
+                Flexible(child: actions),
+              ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -939,9 +947,13 @@ class _Panel extends StatelessWidget {
               Text(title, style: MoxiapTheme.serif(size: 15, letterSpacing: 2.2)),
               if (hint != null) ...[
                 const SizedBox(width: 10),
-                Text(
-                  hint!,
-                  style: MoxiapTheme.caption(size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
+                Flexible(
+                  child: Text(
+                    hint!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MoxiapTheme.caption(size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
+                  ),
                 ),
               ],
             ],
@@ -1373,78 +1385,66 @@ class _TimelineSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < items.length; i++)
-            IntrinsicHeight(
+            Padding(
+              padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 16),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 46,
-                    child: Column(
-                      children: [
-                        Text(
-                          '${items[i].order > 0 ? items[i].order : i + 1}'.padLeft(2, '0'),
-                          style: MoxiapTheme.serif(
-                            size: 13,
-                            color: MoxiapTheme.cinnabar,
-                            letterSpacing: 1,
-                          ),
+                    width: 40,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '${items[i].order > 0 ? items[i].order : i + 1}'.padLeft(2, '0'),
+                        style: MoxiapTheme.serif(
+                          size: 13,
+                          color: MoxiapTheme.cinnabar,
+                          letterSpacing: 1,
                         ),
-                        if (i != items.length - 1)
-                          Expanded(
-                            child: Container(
-                              width: 1,
-                              margin: const EdgeInsets.symmetric(vertical: 6),
-                              color: MoxiapTheme.paperLine,
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (items[i].when.isNotEmpty)
-                            Text(
-                              items[i].when,
-                              style: MoxiapTheme.caption(
-                                size: 10,
-                                spacing: 1.2,
-                                color: MoxiapTheme.inkFaint,
-                              ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (items[i].when.isNotEmpty)
+                          Text(
+                            items[i].when,
+                            style: MoxiapTheme.caption(
+                              size: 10,
+                              spacing: 1.2,
+                              color: MoxiapTheme.inkFaint,
                             ),
+                          ),
+                        const SizedBox(height: 3),
+                        Text(
+                          items[i].event,
+                          style: MoxiapTheme.serif(size: 14, letterSpacing: .8, height: 1.7),
+                        ),
+                        if (items[i].cause.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            '起因：${items[i].cause}',
+                            style: MoxiapTheme.caption(
+                              size: 11,
+                              spacing: .3,
+                              color: MoxiapTheme.inkMuted,
+                            ).copyWith(height: 1.6),
+                          ),
+                        ],
+                        if (items[i].effect.isNotEmpty) ...[
                           const SizedBox(height: 3),
                           Text(
-                            items[i].event,
-                            style: MoxiapTheme.serif(size: 14, letterSpacing: .8, height: 1.7),
+                            '影响：${items[i].effect}',
+                            style: MoxiapTheme.caption(
+                              size: 11,
+                              spacing: .3,
+                              color: MoxiapTheme.inkMuted,
+                            ).copyWith(height: 1.6),
                           ),
-                          if (items[i].cause.isNotEmpty) ...[
-                            const SizedBox(height: 5),
-                            Text(
-                              '起因：${items[i].cause}',
-                              style: MoxiapTheme.caption(
-                                size: 11,
-                                spacing: .3,
-                                color: MoxiapTheme.inkMuted,
-                              ).copyWith(height: 1.6),
-                            ),
-                          ],
-                          if (items[i].effect.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              '影响：${items[i].effect}',
-                              style: MoxiapTheme.caption(
-                                size: 11,
-                                spacing: .3,
-                                color: MoxiapTheme.inkMuted,
-                              ).copyWith(height: 1.6),
-                            ),
-                          ],
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ],

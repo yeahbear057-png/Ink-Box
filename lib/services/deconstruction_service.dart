@@ -171,7 +171,8 @@ class DeconstructionService {
         final end = i + 1 < matches.length ? matches[i + 1].start : text.length;
         final title = matches[i].group(0)!.trim();
         final body = text.substring(start, end).trim();
-        if (body.isEmpty) continue;
+        // 目录页里「第一章 xxx」往往只有标题没有正文，这里按正文长度过滤掉。
+        if (body.trim().length - title.length < 30) continue;
         rawSegments.add(_Segment(title: title, text: body));
       }
     }
