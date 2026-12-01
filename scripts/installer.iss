@@ -21,7 +21,9 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-OutputDir=dist
+; 相对路径以本 .iss 文件所在目录为基准，因此用 ..\dist 输出到仓库根目录，
+; 确保 CI 的 dist\*.exe 上传规则能收集到安装包。
+OutputDir=..\dist
 OutputBaseFilename=Moxiap-{#MyAppVersion}-Setup-win-x64
 Compression=lzma2
 SolidCompression=yes

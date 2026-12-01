@@ -70,7 +70,9 @@ if (Test-Path $iss) {
         & $iscc "/DMyAppVersion=$Version" "/DRelativeReleaseDir=$absReleaseDir" $iss
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败" }
         $setupExe = Get-ChildItem -Path $dist -Filter "*Setup*.exe" | Select-Object -First 1
-        if ($setupExe -and -not $SkipSign) {
+        if (-not $setupExe) {
+            Write-Warning "Inno Setup 编译完成，但未在 $dist 找到安装包，请检查 installer.iss 的 OutputDir"
+        } elseif (-not $SkipSign) {
             Invoke-Sign -File $setupExe.FullName
         }
     } else {
