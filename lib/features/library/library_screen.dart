@@ -383,20 +383,26 @@ class _StatTile extends StatelessWidget {
           ),
           const SizedBox(height: 9),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                _formatCount(value),
-                style: MoxiapTheme.serif(
-                  size: wide ? 24 : 20,
-                  letterSpacing: .5,
-                  color: accent ? MoxiapTheme.cinnabar : MoxiapTheme.ink,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _formatCount(value),
+                    maxLines: 1,
+                    style: MoxiapTheme.serif(
+                      size: wide ? 24 : 20,
+                      letterSpacing: .5,
+                      color: accent ? MoxiapTheme.cinnabar : MoxiapTheme.ink,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 3),
               Padding(
-                padding: const EdgeInsets.only(bottom: 2),
+                padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   unit,
                   style: const TextStyle(fontSize: 11, color: MoxiapTheme.inkMuted),
@@ -416,7 +422,7 @@ class _StatTile extends StatelessWidget {
 
 String _formatCount(int value) {
   final text = value.toString();
-  if (text.length <= 4) return text;
+  if (text.length <= 3) return text;
   final buffer = StringBuffer();
   for (var i = 0; i < text.length; i++) {
     if (i > 0 && (text.length - i) % 3 == 0) buffer.write(',');
