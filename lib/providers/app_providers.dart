@@ -6,6 +6,7 @@ import '../data/app_repository.dart';
 import '../data/models/ai_config.dart';
 import '../data/models/app_user.dart';
 import '../data/models/book.dart';
+import '../data/models/writing_stats.dart';
 import '../services/ai_service.dart';
 import '../services/auth_service.dart';
 import '../services/sync_service.dart';
@@ -24,6 +25,16 @@ final currentUserProvider = FutureProvider<AppUser?>((ref) async {
 
 final booksProvider = FutureProvider<List<Book>>((ref) async {
   return ref.watch(repositoryProvider).getBooks();
+});
+
+/// 全局写作统计：今日码字 / 连续创作 / 累计字数。
+final writingStatsProvider = FutureProvider<WritingStats>((ref) async {
+  return ref.watch(repositoryProvider).getWritingStats();
+});
+
+/// 每本书的章节数、字数、最后编辑时间。
+final bookStatsProvider = FutureProvider<Map<String, BookStat>>((ref) async {
+  return ref.watch(repositoryProvider).getBookStats();
 });
 
 final aiConfigsProvider = FutureProvider<List<AiConfig>>((ref) async {

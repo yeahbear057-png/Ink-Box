@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>墨匣 · 书籍库界面方案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --shell: #F1EFEA;
+    --shell-line: #E0DCD3;
+    --shell-text: #1C1A17;
+    --shell-muted: #847F76;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: var(--shell);
+    color: var(--shell-text);
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 48px;
+  }
+  .serif { font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, Georgia, serif; }
+
+  /* ---------------- 顶部工具条 ---------------- */
+  .board-head {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(241, 239, 234, .92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--shell-line);
+    padding: 16px 28px 0;
+  }
+  .board-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .board-title { display: flex; align-items: center; gap: 14px; }
+  .board-mark {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: #1F1B16; color: #F1E9D8;
+    display: grid; place-items: center;
+    font-size: 19px;
+  }
+  .board-title h1 { font-size: 15px; font-weight: 650; letter-spacing: .02em; }
+  .board-title p { font-size: 12px; color: var(--shell-muted); margin-top: 3px; }
+  .board-note { font-size: 12px; color: var(--shell-muted); }
+  .tabs { display: flex; gap: 6px; margin-top: 16px; overflow-x: auto; }
+  .tab {
+    appearance: none; border: 0; cursor: pointer;
+    background: transparent; color: #6C675E;
+    font: inherit; font-size: 13px; font-weight: 500;
+    padding: 10px 14px 12px;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    transition: color .2s;
+  }
+  .tab:hover { color: #1C1A17; }
+  .tab.active { color: #1C1A17; border-bottom-color: #1C1A17; }
+  .tab b { font-weight: 700; margin-right: 6px; color: #A39C8F; }
+  .tab.active b { color: #1C1A17; }
+
+  /* ---------------- 舞台 ---------------- */
+  .stage { max-width: 1280px; margin: 26px auto 0; padding: 0 24px; }
+  .variant { display: none; }
+  .variant.active { display: block; animation: fade .28s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .frame {
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 18px 48px -12px rgba(24,20,14,.28);
+    border: 1px solid rgba(0,0,0,.08);
+    background: #fff;
+  }
+  .win {
+    height: 34px; display: flex; align-items: center;
+    padding: 0 12px; gap: 8px; font-size: 11.5px;
+    user-select: none;
+  }
+  .win-lights { display: flex; gap: 6px; }
+  .win-lights i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  .win-name { flex: 1; text-align: center; letter-spacing: .08em; opacity: .55; }
+  .win-ctl { display: flex; gap: 16px; opacity: .45; font-size: 11px; }
+
+  /* ---------------- 说明条 ---------------- */
+  .spec {
+    margin-top: 18px; display: grid;
+    grid-template-columns: 1.1fr 1fr 1fr .9fr; gap: 1px;
+    background: var(--shell-line);
+    border: 1px solid var(--shell-line);
+    border-radius: 10px; overflow: hidden;
+  }
+  .spec-cell { background: #FAF8F4; padding: 16px 18px; }
+  .spec-cell h4 { font-size: 11px; letter-spacing: .12em; color: #9A9488; font-weight: 600; margin-bottom: 8px; }
+  .spec-cell p { font-size: 12.5px; line-height: 1.7; color: #3D3931; }
+  .swatches { display: flex; gap: 6px; margin-top: 10px; }
+  .swatches i { width: 18px; height: 18px; border-radius: 5px; display: block; border: 1px solid rgba(0,0,0,.08); }
+  @media (max-width: 900px) { .spec { grid-template-columns: 1fr 1fr; } }
+
+  /* ==================================================================
+     方案 A · 宣纸书阁
+     ================================================================== */
+  .v-a .frame { background: #F4EEE2; }
+  .v-a .win { background: #EDE4D3; color: #6E6555; border-bottom: 1px solid #DFD4BE; }
+  .v-a .win-lights i { background: #D8C9AB; }
+  .v-a .app { display: flex; min-height: 780px; background: #F4EEE2; color: #221D17; }
+
+  .v-a .rail {
+    width: 92px; flex: 0 0 92px; padding: 22px 0 18px;
+    border-right: 1px solid #E2D6BF;
+    display: flex; flex-direction: column; align-items: center; gap: 26px;
+    background: linear-gradient(180deg, #F7F1E5, #F1E9DA);
+  }
+  .v-a .rail-mark {
+    width: 38px; height: 38px; border: 1px solid #C9B894; border-radius: 4px;
+    display: grid; place-items: center; font-size: 17px; color: #8C2F20;
+    letter-spacing: .04em;
+  }
+  .v-a .rail-nav { display: flex; flex-direction: column; gap: 4px; width: 100%; align-items: center; }
+  .v-a .rail-item {
+    width: 64px; padding: 10px 0 8px; border: 0; background: transparent; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    color: #8B8271; font-size: 11px; letter-spacing: .08em;
+    border-radius: 4px; transition: all .18s;
+  }
+  .v-a .rail-item svg { width: 19px; height: 19px; }
+  .v-a .rail-item.active { color: #8C2F20; background: #F0E3CE; }
+  .v-a .rail-item.active svg { stroke-width: 1.9; }
+  .v-a .rail-item:hover { color: #5A5244; }
+  .v-a .rail-foot { margin-top: auto; }
+  .v-a .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: #E6D9C1; color: #6B6250;
+    display: grid; place-items: center; font-size: 13px;
+    border: 1px solid #D3C4A8;
+  }
+
+  .v-a .main { flex: 1; padding: 46px 56px 40px; min-width: 0; }
+  .v-a .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+  .v-a h2 { font-size: 34px; font-weight: 400; letter-spacing: .1em; color: #1B1710; }
+  .v-a .sub { margin-top: 10px; font-size: 11.5px; letter-spacing: .16em; color: #9A8F7B; }
+  .v-a .head-right { display: flex; align-items: center; gap: 22px; }
+  .v-a .search {
+    display: flex; align-items: center; gap: 10px;
+    border-bottom: 1px solid #CDBE9F; padding: 6px 2px 8px; width: 260px;
+  }
+  .v-a .search svg { width: 15px; height: 15px; color: #A2967E; }
+  .v-a .search span { font-size: 12.5px; color: #A79C87; letter-spacing: .04em; }
+  .v-a .btn-new {
+    border: 1px solid #A63524; color: #A63524; background: transparent;
+    padding: 9px 20px; font-size: 12.5px; letter-spacing: .1em; cursor: pointer;
+    border-radius: 2px; transition: all .2s; white-space: nowrap;
+  }
+  .v-a .btn-new:hover { background: #A63524; color: #F7EFE0; }
+
+  .v-a .shelf { margin-top: 44px; display: flex; flex-direction: column; gap: 14px; }
+  .v-a .book {
+    display: flex; align-items: center; gap: 22px;
+    padding: 18px 20px; background: #FBF6EA;
+    border: 1px solid #E7DCC6; border-radius: 3px;
+    transition: all .2s; cursor: pointer;
+    box-shadow: 0 1px 0 rgba(255,255,255,.9) inset;
+  }
+  .v-a .book:hover { background: #FDF9F0; border-color: #CBB891; transform: translateY(-1px); }
+  .v-a .spine {
+    width: 54px; height: 74px; flex: 0 0 54px; border-radius: 2px;
+    background: linear-gradient(155deg, #A83B29, #6E2418);
+    color: #F5E8D2; display: grid; place-items: center;
+    font-size: 23px; letter-spacing: .04em;
+    box-shadow: 2px 2px 0 rgba(110,36,24,.18), inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .v-a .book-body { flex: 1; min-width: 0; }
+  .v-a .book-body h3 { font-size: 19px; font-weight: 400; letter-spacing: .08em; color: #1F1A13; }
+  .v-a .meta { margin-top: 7px; font-size: 11.5px; color: #918875; letter-spacing: .06em; }
+  .v-a .bar { margin-top: 13px; height: 2px; background: #E8DEC9; width: 100%; max-width: 300px; }
+  .v-a .bar i { display: block; height: 2px; background: #A83B29; width: 4%; }
+  .v-a .book-end { text-align: right; font-size: 11.5px; color: #9B917D; letter-spacing: .05em; }
+  .v-a .book-end b { display: block; font-size: 13px; color: #6A614F; font-weight: 500; margin-bottom: 6px; }
+  .v-a .kebab { border: 0; background: transparent; color: #B3A88F; font-size: 17px; cursor: pointer; padding: 4px 6px; }
+
+  .v-a .empty {
+    margin-top: 34px; padding: 46px 0; text-align: center;
+    border-top: 1px dashed #DED2BA;
+  }
+  .v-a .empty p { font-size: 15px; letter-spacing: .18em; color: #B0A48D; }
+  .v-a .empty small { display: block; margin-top: 10px; font-size: 11.5px; letter-spacing: .1em; color: #BFB49C; }
+
+  /* ==================================================================
+     方案 B · 夜墨工作台
+     ================================================================== */
+  .v-b .frame { background: #0E1014; border-color: #24282F; }
+  .v-b .win { background: #0A0C10; color: #5C6472; border-bottom: 1px solid #1B1F26; }
+  .v-b .win-lights i { background: #2A2F38; }
+  .v-b .app { display: flex; min-height: 780px; background: #0E1014; color: #E6E8EC; }
+
+  .v-b .rail {
+    width: 74px; flex: 0 0 74px; background: #0A0C10;
+    border-right: 1px solid #1B1F26;
+    padding: 20px 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .v-b .rail-mark {
+    width: 34px; height: 34px; border-radius: 9px; margin-bottom: 18px;
+    background: linear-gradient(140deg, #2B3448, #171B24);
+    border: 1px solid #2E3849;
+    display: grid; place-items: center; font-size: 15px; color: #9FB0CE;
+  }
+  .v-b .rail-item {
+    position: relative; width: 46px; height: 44px; border: 0; border-radius: 9px;
+    background: transparent; cursor: pointer; color: #6B7280;
+    display: grid; place-items: center; transition: all .18s;
+  }
+  .v-b .rail-item svg { width: 19px; height: 19px; }
+  .v-b .rail-item:hover { color: #AEB6C4; background: #14171D; }
+  .v-b .rail-item.active { color: #DCE3F0; background: #1A1F28; }
+  .v-b .rail-item.active::before {
+    content: ""; position: absolute; left: -14px; top: 12px; bottom: 12px;
+    width: 2px; border-radius: 2px; background: #6E9BFF;
+  }
+  .v-b .rail-item span { position: absolute; left: 54px; font-size: 11px; opacity: 0; }
+
+  .v-b .main { flex: 1; padding: 30px 34px 34px; min-width: 0; }
+  .v-b .page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+  .v-b .head-left { display: flex; align-items: baseline; gap: 14px; }
+  .v-b h2 { font-size: 21px; font-weight: 600; letter-spacing: .01em; }
+  .v-b .count { font-size: 12px; color: #6B7280; }
+  .v-b .head-right { display: flex; align-items: center; gap: 10px; }
+  .v-b .search {
+    display: flex; align-items: center; gap: 9px; width: 240px;
+    background: #14171D; border: 1px solid #232830; border-radius: 8px;
+    padding: 9px 12px;
+  }
+  .v-b .search svg { width: 14px; height: 14px; color: #5C6472; }
+  .v-b .search span { font-size: 12px; color: #5C6472; }
+  .v-b .btn-new {
+    display: flex; align-items: center; gap: 7px;
+    background: #E4703F; color: #FFF3EC; border: 0; border-radius: 8px;
+    padding: 9px 16px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 4px 14px -4px rgba(228,112,63,.55);
+  }
+  .v-b .btn-new svg { width: 14px; height: 14px; }
+
+  .v-b .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
+  .v-b .stat {
+    background: #14171D; border: 1px solid #20242C; border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .v-b .stat em { font-style: normal; font-size: 10.5px; letter-spacing: .1em; color: #636B78; }
+  .v-b .stat strong { display: block; margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .01em; }
+  .v-b .stat strong s { font-size: 11px; text-decoration: none; color: #5C6472; margin-left: 4px; }
+  .v-b .stat.hl { border-color: #2B3A5C; background: linear-gradient(150deg, #141B29, #12151B); }
+  .v-b .stat.hl strong { color: #8FB2FF; }
+
+  .v-b .shelf-head { margin-top: 28px; display: flex; align-items: center; justify-content: space-between; }
+  .v-b .shelf-head h3 { font-size: 12px; font-weight: 600; letter-spacing: .12em; color: #7C8492; }
+  .v-b .seg { display: flex; background: #14171D; border: 1px solid #20242C; border-radius: 7px; padding: 2px; }
+  .v-b .seg i { width: 26px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: #565E6B; }
+  .v-b .seg i.on { background: #232935; color: #AEB6C4; }
+  .v-b .seg svg { width: 13px; height: 13px; }
+
+  .v-b .grid { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 20px; }
+  .v-b .cover {
+    position: relative; aspect-ratio: 3 / 4.1; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(155deg, #2C3A63, #10141C 70%);
+    border: 1px solid #262C38;
+    display: grid; place-items: center;
+    box-shadow: 0 12px 28px -14px rgba(0,0,0,.9);
+    cursor: pointer;
+  }
+  .v-b .cover::after {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(120% 80% at 20% 0%, rgba(140,170,255,.16), transparent 60%);
+  }
+  .v-b .cover span { font-size: 40px; color: rgba(230,235,245,.88); letter-spacing: .06em; }
+  .v-b .cover .badge {
+    position: absolute; top: 10px; left: 10px; z-index: 2;
+    font-size: 10px; letter-spacing: .06em; color: #9FB0CE;
+    background: rgba(10,14,22,.62); border: 1px solid rgba(120,145,190,.25);
+    padding: 3px 7px; border-radius: 5px;
+  }
+  .v-b .cover .resume {
+    position: absolute; inset: auto 10px 10px; z-index: 2;
+    background: rgba(110,155,255,.14); color: #B7CBFF;
+    border: 1px solid rgba(110,155,255,.38); border-radius: 6px;
+    font-size: 11px; padding: 7px 0; text-align: center;
+    opacity: 0; transform: translateY(6px); transition: all .2s;
+  }
+  .v-b .book:hover .cover .resume { opacity: 1; transform: none; }
+  .v-b .book-title { margin-top: 11px; font-size: 13.5px; font-weight: 500; color: #E6E8EC; }
+  .v-b .book-meta { margin-top: 5px; font-size: 11px; color: #6B7280; letter-spacing: .03em; }
+  .v-b .bar { margin-top: 9px; height: 3px; border-radius: 3px; background: #1C2028; overflow: hidden; }
+  .v-b .bar i { display: block; height: 3px; width: 3%; background: linear-gradient(90deg, #6E9BFF, #8FB2FF); }
+
+  .v-b .add {
+    aspect-ratio: 3 / 4.1; border: 1px dashed #2A303A; border-radius: 10px;
+    display: grid; place-items: center; color: #565E6B; cursor: pointer;
+    font-size: 12px; gap: 8px; transition: all .2s;
+    background: #101319;
+  }
+  .v-b .add:hover { border-color: #3D4A63; color: #8A93A3; background: #12161E; }
+  .v-b .add svg { width: 18px; height: 18px; }
+
+  /* ==================================================================
+     方案 C · 书架工坊（展开侧栏 + 继续创作）
+     ================================================================== */
+  .v-c .frame { background: #fff; }
+  .v-c .win { background: #F4F5F7; color: #6B7280; border-bottom: 1px solid #E7E9EE; }
+  .v-c .win-lights i { background: #D6DAE2; }
+  .v-c .app { display: flex; min-height: 800px; background: #fff; color: #111827; }
+
+  .v-c .side {
+    width: 238px; flex: 0 0 238px; background: #FAFBFC;
+    border-right: 1px solid #E7E9EE; padding: 18px 14px;
+    display: flex; flex-direction: column;
+  }
+  .v-c .logo { display: flex; align-items: center; gap: 10px; padding: 6px 8px 22px; }
+  .v-c .logo-mark {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: linear-gradient(140deg, #0E7C86, #0B5B63);
+    color: #EAF7F8; display: grid; place-items: center; font-size: 15px;
+    box-shadow: 0 4px 12px -4px rgba(14,124,134,.6);
+  }
+  .v-c .logo b { font-size: 14.5px; letter-spacing: .1em; font-weight: 650; }
+  .v-c .nav-label { font-size: 10px; letter-spacing: .14em; color: #A0A6B2; padding: 14px 10px 8px; font-weight: 600; }
+  .v-c .nav { display: flex; flex-direction: column; gap: 2px; }
+  .v-c .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px; border-radius: 8px; border: 0; background: transparent;
+    cursor: pointer; color: #4B5563; font-size: 13px; text-align: left;
+    transition: all .16s;
+  }
+  .v-c .nav-item svg { width: 17px; height: 17px; color: #8A93A3; }
+  .v-c .nav-item:hover { background: #F1F3F6; color: #111827; }
+  .v-c .nav-item.active { background: #E7F3F4; color: #0B6E77; font-weight: 600; }
+  .v-c .nav-item.active svg { color: #0E7C86; }
+  .v-c .nav-item em { margin-left: auto; font-style: normal; font-size: 11px; color: #0E7C86; background: #fff; border-radius: 20px; padding: 1px 7px; }
+  .v-c .side-foot { margin-top: auto; border-top: 1px solid #EDEFF3; padding-top: 14px; display: flex; align-items: center; gap: 10px; }
+  .v-c .side-foot .av {
+    width: 30px; height: 30px; border-radius: 50%; background: #E7F3F4; color: #0B6E77;
+    display: grid; place-items: center; font-size: 12px;
+  }
+  .v-c .side-foot small { display: block; font-size: 12px; color: #374151; }
+  .v-c .side-foot span { font-size: 11px; color: #9CA3AF; }
+
+  .v-c .main { flex: 1; padding: 26px 32px 32px; min-width: 0; }
+  .v-c .page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+  .v-c h2 { font-size: 25px; font-weight: 700; letter-spacing: -.01em; }
+  .v-c .sub { margin-top: 6px; font-size: 12.5px; color: #9CA3AF; }
+  .v-c .head-right { display: flex; align-items: center; gap: 10px; }
+  .v-c .search {
+    display: flex; align-items: center; gap: 8px; width: 230px;
+    background: #F5F6F8; border: 1px solid #EDEFF3; border-radius: 9px; padding: 9px 12px;
+  }
+  .v-c .search svg { width: 14px; height: 14px; color: #9CA3AF; }
+  .v-c .search span { font-size: 12.5px; color: #9CA3AF; }
+  .v-c .btn-primary {
+    display: flex; align-items: center; gap: 6px;
+    background: #0E7C86; color: #fff; border: 0; border-radius: 9px;
+    padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 6px 16px -6px rgba(14,124,134,.7);
+  }
+  .v-c .btn-primary svg { width: 14px; height: 14px; }
+
+  .v-c .resume-card {
+    margin-top: 22px; border-radius: 14px; overflow: hidden;
+    background: linear-gradient(115deg, #0E7C86, #0A5960 62%, #083F46);
+    padding: 20px 22px; display: flex; align-items: center; gap: 18px;
+    color: #EAF7F8; box-shadow: 0 14px 32px -18px rgba(10,89,96,.9);
+    position: relative;
+  }
+  .v-c .resume-card::after {
+    content: ""; position: absolute; right: -40px; top: -60px;
+    width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.14), transparent 65%);
+  }
+  .v-c .mini-cover {
+    width: 46px; height: 62px; border-radius: 5px; flex: 0 0 46px;
+    background: linear-gradient(150deg, #F3E3C8, #C9A87C);
+    color: #6B4A28; display: grid; place-items: center; font-size: 19px;
+    box-shadow: 0 8px 18px -8px rgba(0,0,0,.5);
+  }
+  .v-c .resume-body { flex: 1; min-width: 0; }
+  .v-c .resume-body em { font-style: normal; font-size: 10.5px; letter-spacing: .16em; opacity: .7; }
+  .v-c .resume-body h3 { margin-top: 6px; font-size: 17px; font-weight: 600; letter-spacing: .04em; }
+  .v-c .resume-body p { margin-top: 6px; font-size: 11.5px; opacity: .7; }
+  .v-c .btn-ghost {
+    border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12);
+    color: #fff; border-radius: 8px; padding: 9px 16px; font-size: 12.5px;
+    cursor: pointer; white-space: nowrap; z-index: 2;
+  }
+
+  .v-c .shelf-head { margin-top: 26px; display: flex; align-items: center; justify-content: space-between; }
+  .v-c .shelf-head h3 { font-size: 13px; font-weight: 650; color: #374151; letter-spacing: .02em; }
+  .v-c .shelf-head .chip { font-size: 11.5px; color: #6B7280; background: #F3F4F6; border-radius: 20px; padding: 4px 10px; }
+  .v-c .grid { margin-top: 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1100px) { .v-c .grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+  .v-c .book { cursor: pointer; }
+  .v-c .cover {
+    position: relative; aspect-ratio: 3/4.1; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(155deg, #A83B29, #6E2418);
+    box-shadow: 0 1px 2px rgba(17,24,39,.08), 0 12px 24px -16px rgba(17,24,39,.4);
+    display: grid; place-items: center; transition: all .22s;
+    border: 1px solid rgba(17,24,39,.05);
+  }
+  .v-c .cover span { font-size: 34px; color: rgba(255,245,232,.92); letter-spacing: .05em; }
+  .v-c .cover .tag {
+    position: absolute; top: 9px; left: 9px; font-size: 10px; color: #fff;
+    background: rgba(17,24,39,.4); backdrop-filter: blur(6px);
+    padding: 3px 7px; border-radius: 5px; letter-spacing: .04em;
+  }
+  .v-c .book:hover .cover { transform: translateY(-4px); box-shadow: 0 20px 34px -18px rgba(17,24,39,.5); }
+  .v-c .book h4 { margin-top: 10px; font-size: 13.5px; font-weight: 600; color: #111827; }
+  .v-c .book p { margin-top: 4px; font-size: 11.5px; color: #9CA3AF; }
+  .v-c .bar { margin-top: 8px; height: 3px; border-radius: 3px; background: #F1F3F6; overflow: hidden; }
+  .v-c .bar i { display: block; height: 3px; width: 2%; background: #0E7C86; }
+  .v-c .add {
+    aspect-ratio: 3/4.1; border: 1.5px dashed #DDE1E8; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    color: #9CA3AF; font-size: 12px; background: #FCFCFD; cursor: pointer; transition: all .2s;
+  }
+  .v-c .add:hover { border-color: #0E7C86; color: #0E7C86; background: #F7FCFC; }
+  .v-c .add svg { width: 18px; height: 18px; }
+
+  /* ==================================================================
+     方案 D · 极简文稿
+     ================================================================== */
+  .v-d .frame { background: #FCFBF8; }
+  .v-d .win { background: #FCFBF8; color: #8A8378; border-bottom: 1px solid #EDE9E0; }
+  .v-d .win-lights i { background: #DCD6CA; }
+  .v-d .app { min-height: 780px; background: #FCFBF8; color: #141414; }
+
+  .v-d .topnav {
+    display: flex; align-items: center; gap: 30px;
+    padding: 18px 40px; border-bottom: 1px solid #EDE9E0;
+  }
+  .v-d .brand { font-size: 15px; letter-spacing: .22em; color: #141414; }
+  .v-d .links { display: flex; gap: 26px; margin-left: 12px; }
+  .v-d .link {
+    border: 0; background: transparent; cursor: pointer; font: inherit;
+    font-size: 12.5px; color: #8A8378; letter-spacing: .08em; padding: 4px 0;
+    position: relative;
+  }
+  .v-d .link.active { color: #141414; }
+  .v-d .link.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -19px;
+    height: 1px; background: #141414;
+  }
+  .v-d .topnav .spacer { flex: 1; }
+  .v-d .clock { font-size: 11.5px; color: #B0A99C; letter-spacing: .1em; }
+  .v-d .av {
+    width: 28px; height: 28px; border-radius: 50%; border: 1px solid #DCD6CA;
+    display: grid; place-items: center; font-size: 11.5px; color: #6A645A;
+  }
+
+  .v-d .page { max-width: 860px; margin: 0 auto; padding: 56px 24px 40px; }
+  .v-d .kicker { font-size: 10.5px; letter-spacing: .3em; color: #B0A99C; }
+  .v-d h2 { margin-top: 14px; font-size: 42px; font-weight: 400; letter-spacing: .14em; color: #111; }
+  .v-d .lead { margin-top: 14px; font-size: 13px; color: #8A8378; letter-spacing: .04em; line-height: 1.8; }
+
+  .v-d .search-row {
+    margin-top: 38px; display: flex; align-items: center; gap: 12px;
+    border-bottom: 1px solid #E4DFD4; padding-bottom: 10px;
+  }
+  .v-d .search-row svg { width: 16px; height: 16px; color: #B0A99C; }
+  .v-d .search-row span { font-size: 13px; color: #B0A99C; letter-spacing: .05em; }
+  .v-d .search-row .hint { margin-left: auto; font-size: 11px; color: #C6BFB1; }
+
+  .v-d .rows { margin-top: 14px; }
+  .v-d .row {
+    display: flex; align-items: center; gap: 20px;
+    padding: 22px 2px; border-bottom: 1px solid #EFEBE2;
+    cursor: pointer; transition: all .18s;
+  }
+  .v-d .row:hover { padding-left: 8px; }
+  .v-d .row-mark { width: 3px; height: 34px; background: #C2410C; border-radius: 2px; flex: 0 0 3px; }
+  .v-d .row-main { flex: 1; min-width: 0; }
+  .v-d .row-main h3 { font-size: 21px; font-weight: 400; letter-spacing: .1em; color: #141414; }
+  .v-d .row-main p { margin-top: 7px; font-size: 11.5px; color: #A39C8F; letter-spacing: .08em; }
+  .v-d .row-side { text-align: right; font-size: 11.5px; color: #A39C8F; letter-spacing: .06em; }
+  .v-d .row-side b { display: block; color: #6A645A; font-weight: 400; font-size: 12.5px; margin-bottom: 5px; }
+
+  .v-d .foot {
+    margin-top: 44px; display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid #EFEBE2; padding-top: 22px;
+  }
+  .v-d .foot p { font-size: 11.5px; color: #B0A99C; letter-spacing: .1em; }
+  .v-d .new-link {
+    border: 0; background: transparent; cursor: pointer; font: inherit;
+    font-size: 13px; color: #C2410C; letter-spacing: .1em; padding: 0;
+    border-bottom: 1px solid rgba(194,65,12,.35); padding-bottom: 3px;
+  }
+
+  .footnote {
+    max-width: 1280px; margin: 22px auto 0; padding: 0 24px;
+    font-size: 12px; color: #8A8478; line-height: 1.8;
+  }
+  .footnote b { color: #3D3931; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header class="board-head">
+  <div class="board-top">
+    <div class="board-title">
+      <div class="board-mark serif">墨</div>
+      <div>
+        <h1>书籍库 · 界面迭代方案</h1>
+        <p>四个完整方向，含空状态 · 桌面端 1280 宽基准</p>
+      </div>
+    </div>
+    <div class="board-note">点上方标签切换 · 选一个我直接改成 Flutter 主题与布局</div>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-v="a"><b>A</b>宣纸书阁</button>
+    <button class="tab" data-v="b"><b>B</b>夜墨工作台</button>
+    <button class="tab" data-v="c"><b>C</b>书架工坊</button>
+    <button class="tab" data-v="d"><b>D</b>极简文稿</button>
+  </nav>
+</header>
+
+<main class="stage">
+
+  <!-- ============================ A ============================ -->
+  <section class="variant v-a active" id="v-a">
+    <div class="frame">
+      <div class="win">
+        <div class="win-lights"><i></i><i></i><i></i></div>
+        <div class="win-name">墨匣</div>
+        <div class="win-ctl"><span>—</span><span>▢</span><span>✕</span></div>
+      </div>
+      <div class="app">
+        <aside class="rail">
+          <div class="rail-mark serif">墨</div>
+          <nav class="rail-nav">
+            <button class="rail-item active">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5.6A1.6 1.6 0 0 1 4.6 4H10v16H4.6A1.6 1.6 0 0 1 3 18.4Z"/><path d="M10 4h9.4A1.6 1.6 0 0 1 21 5.6v12.8a1.6 1.6 0 0 1-1.6 1.6H10"/></svg>
+              <span>书籍库</span>
+            </button>
+            <button class="rail-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="8.2" r="3.1"/><path d="M5 20c0-3.4 3.2-5.3 7-5.3s7 1.9 7 5.3"/></svg>
+              <span>设定</span>
+            </button>
+            <button class="rail-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6.5h9M4 12h16M4 17.5h12"/><circle cx="17.5" cy="6.5" r="1.5"/></svg>
+              <span>大纲</span>
+            </button>
+            <button class="rail-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/></svg>
+              <span>设置</span>
+            </button>
+          </nav>
+          <div class="rail-foot"><div class="avatar serif">叶</div></div>
+        </aside>
+
+        <div class="main">
+          <div class="page-head">
+            <div>
+              <h2 class="serif">书籍库</h2>
+              <div class="sub">壹 部 作 品 · 尚 未 落 笔</div>
+            </div>
+            <div class="head-right">
+              <div class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.4 4.4"/></svg>
+                <span>搜索书名、类型、简介</span>
+              </div>
+              <button class="btn-new serif">＋ 新建书籍</button>
+            </div>
+          </div>
+
+          <div class="shelf">
+            <article class="book">
+              <div class="spine serif">墨</div>
+              <div class="book-body">
+                <h3 class="serif">11</h3>
+                <div class="meta">玄 幻 · 佚 名 · 暂 无 简 介</div>
+                <div class="bar"><i></i></div>
+              </div>
+              <div class="book-end"><b>0 字</b>未开始</div>
+              <button class="kebab">⋯</button>
+            </article>
+          </div>
+
+          <div class="empty">
+            <p class="serif">架 上 尚 空 ， 落 笔 成 书</p>
+            <small>新建一本，或从大纲开始搭建世界</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spec">
+      <div class="spec-cell">
+        <h4>设计语言</h4>
+        <p>宣纸底、宋体、朱砂印。无卡片阴影，用 1px 细线与留白分隔；书脊块取朱砂渐变，是最强的品牌记号。</p>
+        <div class="swatches">
+          <i style="background:#F4EEE2"></i><i style="background:#A83B29"></i><i style="background:#221D17"></i><i style="background:#CDBE9F"></i>
+        </div>
+      </div>
+      <div class="spec-cell">
+        <h4>适合</h4>
+        <p>长篇创作、重视“书卷气”的用户；品牌辨识度最高，和“墨匣”这个名字最贴。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>取舍</h4>
+        <p>信息密度最低，一屏只能放 5～6 条；列表形态对多书管理偏弱，需要靠搜索补。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>改造成本</h4>
+        <p><b>中</b><br>主题色 + 宋体 + 自定义书脊组件，列表逻辑不变。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ B ============================ -->
+  <section class="variant v-b" id="v-b">
+    <div class="frame">
+      <div class="win">
+        <div class="win-lights"><i></i><i></i><i></i></div>
+        <div class="win-name">墨匣</div>
+        <div class="win-ctl"><span>—</span><span>▢</span><span>✕</span></div>
+      </div>
+      <div class="app">
+        <aside class="rail">
+          <div class="rail-mark serif">墨</div>
+          <button class="rail-item active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5.6A1.6 1.6 0 0 1 4.6 4H10v16H4.6A1.6 1.6 0 0 1 3 18.4Z"/><path d="M10 4h9.4A1.6 1.6 0 0 1 21 5.6v12.8a1.6 1.6 0 0 1-1.6 1.6H10"/></svg>
+            <span>书籍库</span>
+          </button>
+          <button class="rail-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="8.2" r="3.1"/><path d="M5 20c0-3.4 3.2-5.3 7-5.3s7 1.9 7 5.3"/></svg>
+            <span>设定</span>
+          </button>
+          <button class="rail-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6.5h9M4 12h16M4 17.5h12"/><circle cx="17.5" cy="6.5" r="1.5"/></svg>
+            <span>大纲</span>
+          </button>
+          <button class="rail-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/></svg>
+            <span>设置</span>
+          </button>
+        </aside>
+
+        <div class="main">
+          <div class="page-head">
+            <div class="head-left">
+              <h2>书籍库</h2>
+              <span class="count">1 部作品</span>
+            </div>
+            <div class="head-right">
+              <div class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.4 4.4"/></svg>
+                <span>搜索作品</span>
+              </div>
+              <button class="btn-new">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                新建
+              </button>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat hl"><em>今 日 码 字</em><strong>0<s>字</s></strong></div>
+            <div class="stat"><em>连 续 创 作</em><strong>1<s>天</s></strong></div>
+            <div class="stat"><em>累 计 字 数</em><strong>0<s>字</s></strong></div>
+          </div>
+
+          <div class="shelf-head">
+            <h3>全 部 作 品</h3>
+            <div class="seg">
+              <i class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></i>
+              <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></i>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="book">
+              <div class="cover">
+                <span class="serif badge">玄幻</span>
+                <span class="serif" style="z-index:1">墨</span>
+                <div class="resume">继续写作 →</div>
+              </div>
+              <div class="book-title">11</div>
+              <div class="book-meta">0 章 · 0 字</div>
+              <div class="bar"><i></i></div>
+            </div>
+            <div class="add">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              新建作品
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spec">
+      <div class="spec-cell">
+        <h4>设计语言</h4>
+        <p>深色工作台、低饱和蓝作信息色、橙色只留给“新建/继续写”这类主动作。顶部三块数据条把“今天写了多少”变成第一眼信息。</p>
+        <div class="swatches">
+          <i style="background:#0E1014"></i><i style="background:#1A1F28"></i><i style="background:#6E9BFF"></i><i style="background:#E4703F"></i>
+        </div>
+      </div>
+      <div class="spec-cell">
+        <h4>适合</h4>
+        <p>长时间写作、夜间码字、追求“专业工具感”的用户；封面网格便于多书并行管理。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>取舍</h4>
+        <p>深色对“墨/纸”意象弱一些；白天使用需要接受较高对比。空封面需生成配色规则，否则一片深色。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>改造成本</h4>
+        <p><b>中高</b><br>新增统计条与网格布局，需补封面生成逻辑。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ C ============================ -->
+  <section class="variant v-c" id="v-c">
+    <div class="frame">
+      <div class="win">
+        <div class="win-lights"><i></i><i></i><i></i></div>
+        <div class="win-name">墨匣</div>
+        <div class="win-ctl"><span>—</span><span>▢</span><span>✕</span></div>
+      </div>
+      <div class="app">
+        <aside class="side">
+          <div class="logo">
+            <div class="logo-mark serif">墨</div>
+            <b class="serif">墨匣</b>
+          </div>
+          <div class="nav-label">创 作</div>
+          <nav class="nav">
+            <button class="nav-item active">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 5.6A1.6 1.6 0 0 1 4.6 4H10v16H4.6A1.6 1.6 0 0 1 3 18.4Z"/><path d="M10 4h9.4A1.6 1.6 0 0 1 21 5.6v12.8a1.6 1.6 0 0 1-1.6 1.6H10"/></svg>
+              书籍库 <em>1</em>
+            </button>
+            <button class="nav-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6.5h9M4 12h16M4 17.5h12"/><circle cx="17.5" cy="6.5" r="1.5"/></svg>
+              大纲
+            </button>
+            <button class="nav-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.2" r="3.1"/><path d="M5 20c0-3.4 3.2-5.3 7-5.3s7 1.9 7 5.3"/></svg>
+              设定库
+            </button>
+          </nav>
+          <div class="nav-label">系 统</div>
+          <nav class="nav">
+            <button class="nav-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/></svg>
+              设置
+            </button>
+          </nav>
+          <div class="side-foot">
+            <div class="av serif">叶</div>
+            <div><small>叶知秋</small><span>超级管理员</span></div>
+          </div>
+        </aside>
+
+        <div class="main">
+          <div class="page-head">
+            <div>
+              <h2>书籍库</h2>
+              <div class="sub">1 部作品 · 累计 0 字</div>
+            </div>
+            <div class="head-right">
+              <div class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.4 4.4"/></svg>
+                <span>搜索书名、类型、简介</span>
+              </div>
+              <button class="btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                新建书籍
+              </button>
+            </div>
+          </div>
+
+          <div class="resume-card">
+            <div class="mini-cover serif">墨</div>
+            <div class="resume-body">
+              <em>继 续 上 次 创 作</em>
+              <h3 class="serif">11</h3>
+              <p>玄幻 · 暂无简介 · 最后编辑 刚刚</p>
+            </div>
+            <button class="btn-ghost">继续写作 →</button>
+          </div>
+
+          <div class="shelf-head">
+            <h3>全部作品</h3>
+            <span class="chip">共 1 本</span>
+          </div>
+
+          <div class="grid">
+            <div class="book">
+              <div class="cover">
+                <span class="tag">玄幻</span>
+                <span class="serif">墨</span>
+              </div>
+              <h4>11</h4>
+              <p>0 章 · 0 字</p>
+              <div class="bar"><i></i></div>
+            </div>
+            <div class="add">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              新建你的第一本书
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spec">
+      <div class="spec-cell">
+        <h4>设计语言</h4>
+        <p>浅色产品化路线：展开式侧栏给导航留出文字位，墨青做主色，“继续上次创作”整卡承载最高频动作，空状态用虚线格引导。</p>
+        <div class="swatches">
+          <i style="background:#FAFBFC"></i><i style="background:#0E7C86"></i><i style="background:#E7F3F4"></i><i style="background:#111827"></i>
+        </div>
+      </div>
+      <div class="spec-cell">
+        <h4>适合</h4>
+        <p>面向大众用户、需要上架商店的产品；多书管理、引导新用户“开始第一本”都更顺。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>取舍</h4>
+        <p>最常规的一种，个性偏弱；侧栏占 238px，小屏 Windows 需折叠。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>改造成本</h4>
+        <p><b>中</b><br>导航改展开式 + 新增继续创作卡，生态最成熟。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ D ============================ -->
+  <section class="variant v-d" id="v-d">
+    <div class="frame">
+      <div class="win">
+        <div class="win-lights"><i></i><i></i><i></i></div>
+        <div class="win-name">墨匣</div>
+        <div class="win-ctl"><span>—</span><span>▢</span><span>✕</span></div>
+      </div>
+      <div class="app">
+        <div class="topnav">
+          <div class="brand serif">墨 匣</div>
+          <div class="links">
+            <button class="link active">书籍库</button>
+            <button class="link">设定</button>
+            <button class="link">大纲</button>
+            <button class="link">设置</button>
+          </div>
+          <div class="spacer"></div>
+          <div class="clock">20:14</div>
+          <div class="av serif">叶</div>
+        </div>
+
+        <div class="page">
+          <div class="kicker">W O R K S</div>
+          <h2 class="serif">书籍库</h2>
+          <p class="lead">一部作品，一个世界。<br>落笔之前，先给它一个名字。</p>
+
+          <div class="search-row">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.4 4.4"/></svg>
+            <span>搜索书名、类型或简介</span>
+            <span class="hint">1 部作品</span>
+          </div>
+
+          <div class="rows">
+            <div class="row">
+              <div class="row-mark"></div>
+              <div class="row-main">
+                <h3 class="serif">11</h3>
+                <p>玄 幻 · 佚 名 · 暂 无 简 介</p>
+              </div>
+              <div class="row-side"><b>0 字</b>未开始</div>
+            </div>
+          </div>
+
+          <div class="foot">
+            <p>空 白 也 是 一 种 开 头</p>
+            <button class="new-link">＋ 新建书籍</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spec">
+      <div class="spec-cell">
+        <h4>设计语言</h4>
+        <p>去掉侧栏，改横向导航 + 居中 860px 文稿栏。宋体大标题、发丝线、单色 + 一点赭石，排版本身就是界面。</p>
+        <div class="swatches">
+          <i style="background:#FCFBF8"></i><i style="background:#141414"></i><i style="background:#C2410C"></i><i style="background:#EDE9E0"></i>
+        </div>
+      </div>
+      <div class="spec-cell">
+        <h4>适合</h4>
+        <p>审美极高的文学向用户；和“写作软件”的气质最一致，截图传播力强。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>取舍</h4>
+        <p>导航容量小，功能一多就要靠二级菜单；网格/封面能力弱，多书时偏清单化。</p>
+      </div>
+      <div class="spec-cell">
+        <h4>改造成本</h4>
+        <p><b>低</b><br>只换主题与排版、去掉侧栏，业务代码基本不动。</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="footnote">
+    <b>我的建议：</b>默认走 <b>C 书架工坊</b>（最好上手、最像能卖的产品），把 <b>A 宣纸书阁</b>做成内置主题，给愿意折腾的用户切；<b>B 夜墨</b>作为深色模式直接嵌入 C 的骨架。<b>D</b> 更适合作为“阅读/预览模式”，而不是主界面。
+  </p>
+</main>
+
+<script>
+  const tabs = document.querySelectorAll('.tab');
+  const variants = document.querySelectorAll('.variant');
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(t => t.classList.toggle('active', t === tab));
+      variants.forEach(v => v.classList.toggle('active', v.id === 'v-' + tab.dataset.v));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+</script>
+</body>
+</html>

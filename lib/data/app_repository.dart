@@ -14,6 +14,7 @@ import 'models/outline_node.dart';
 import 'models/setting_entry.dart';
 import 'models/sync_queue_item.dart';
 import 'models/usage_record.dart';
+import 'models/writing_stats.dart';
 
 /// 统一数据访问层：本地 CRUD + 变更队列记录。
 class AppRepository {
@@ -70,6 +71,84 @@ class AppRepository {
     if (rows.isNotEmpty) {
       await _enqueue('chapters', rows.first, operation: 'delete');
     }
+  }
+
+  // ------------------------------------------------------------ 写作统计
+  /// 全局统计：累计字数、今日码字、连续创作天数。
+  ///
+  /// 说明：今日码字按「当天修改过的章节字数合计」统计，属于本地近似值，
+  /// 不额外落库，避免为统计数据引入表结构迁移。
+  Future<WritingStats> getWritingStats() async {
+    final db = await _db;
+    final bookRows = await db.query('books', columns: ['id']);
+    final rows = await db.query('chapters', columns: ['content', 'updatedAt']);
+
+    final todayKey = _dayKey(DateTime.now());
+    final activeDays = <String>{};
+    var total = 0;
+    var todayWords = 0;
+
+    for (final row in rows) {
+      final words = _wordCount(row['content'] as String?);
+      if (words == 0) continue;
+      total += words;
+      final at = DateTime.fromMillisecondsSinceEpoch((row['updatedAt'] as int?) ?? 0);
+      final key = _dayKey(at);
+      activeDays.add(key);
+      if (key == todayKey) todayWords += words;
+    }
+
+    return WritingStats(
+      books: bookRows.length,
+      chapters: rows.length,
+      totalWords: total,
+      todayWords: todayWords,
+      streakDays: _streak(activeDays),
+    );
+  }
+
+  /// 按书聚合：章节数、字数、最后编辑时间。
+  Future<Map<String, BookStat>> getBookStats() async {
+    final rows =
+        await (await _db).query('chapters', columns: ['bookId', 'content', 'updatedAt']);
+    final result = <String, BookStat>{};
+    for (final row in rows) {
+      final bookId = row['bookId'] as String;
+      final words = _wordCount(row['content'] as String?);
+      final at = DateTime.fromMillisecondsSinceEpoch((row['updatedAt'] as int?) ?? 0);
+      final prev = result[bookId];
+      final last = prev?.lastUpdated;
+      result[bookId] = BookStat(
+        chapters: (prev?.chapters ?? 0) + 1,
+        words: (prev?.words ?? 0) + words,
+        lastUpdated: last == null || at.isAfter(last) ? at : last,
+      );
+    }
+    return result;
+  }
+
+  static int _wordCount(String? content) {
+    if (content == null || content.isEmpty) return 0;
+    return content.replaceAll(RegExp(r'\s'), '').length;
+  }
+
+  static String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// 连续创作天数：从今天（今天未写则从昨天）往前连续累计。
+  static int _streak(Set<String> days) {
+    if (days.isEmpty) return 0;
+    var cursor = DateTime.now();
+    if (!days.contains(_dayKey(cursor))) {
+      cursor = cursor.subtract(const Duration(days: 1));
+      if (!days.contains(_dayKey(cursor))) return 0;
+    }
+    var count = 0;
+    while (days.contains(_dayKey(cursor))) {
+      count++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return count;
   }
 
   // ---------------------------------------------------------------- 大纲
