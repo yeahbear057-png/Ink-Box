@@ -154,3 +154,59 @@ jobs:
             dist\*.zip
             dist\SHA256SUMS.txt
           if-no-files-found: error
+
+  # ---------------------------------------------------------------- Release
+  # 把两端产物统一重命名后挂到 GitHub Release，应用内更新直接从这里下载。
+  publish:
+    name: 发布 Release
+    needs: [android, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 下载 Android 产物
+        uses: actions/download-artifact@v4
+        with:
+          name: moxiap-android
+          path: staging/android
+
+      - name: 下载 Windows 产物
+        uses: actions/download-artifact@v4
+        with:
+          name: moxiap-windows
+          path: staging/windows
+
+      - name: 统一命名并生成校验
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p release
+          cp staging/windows/*Setup*.exe       "release/Moxiap-${VERSION}-Setup-win-x64.exe"
+          cp staging/windows/*portable*.zip    "release/Moxiap-${VERSION}-portable-win-x64.zip"
+          cp staging/android/flutter-apk/app-arm64-v8a-release.apk   "release/Moxiap-${VERSION}-Android-arm64.apk"
+          cp staging/android/flutter-apk/app-armeabi-v7a-release.apk "release/Moxiap-${VERSION}-Android-armv7.apk"
+          cp staging/android/flutter-apk/app-x86_64-release.apk      "release/Moxiap-${VERSION}-Android-x86_64.apk"
+          cp staging/android/bundle/release/app-release.aab          "release/Moxiap-${VERSION}-Android.aab"
+          ls -lh release
+          (cd release && sha256sum * > ../SHA256SUMS.txt)
+
+      - name: 创建或更新 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 墨匣 ${{ github.ref_name }}
+          body: |
+            由 CI 自动构建并签名，产物与 `SHA256SUMS.txt` 一并附上。
+
+            - `Moxiap-*-Setup-win-x64.exe`：Windows 安装版（自签名测试证书，首次运行需「更多信息 → 仍要运行」）
+            - `Moxiap-*-portable-win-x64.zip`：Windows 便携版
+            - `Moxiap-*-Android-arm64.apk`：主流安卓机型
+            - `Moxiap-*-Android-armv7.apk`：32 位安卓设备
+            - `Moxiap-*-Android.aab`：应用商店上架用
+          files: |
+            release/*.exe
+            release/*.zip
+            release/*.apk
+            release/*.aab
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
