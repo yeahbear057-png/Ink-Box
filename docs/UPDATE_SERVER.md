@@ -41,20 +41,12 @@
 ## 三、发版流程
 
 1. 改 `pubspec.yaml` 的 `version`，以及 `lib/core/constants.dart` 的 `appVersion`、`buildNumber`、`versionLog`；
-2. 提交并打 tag（如 `v1.1.4`），等 GitHub Actions 出包；
-3. 下载产物整理到 `build_output_vN/deliver`，用脚本一次性建 Release、传安装包、改写清单：
-
-```bash
-python scripts/publish_release.py --version 1.1.4 \
-  --dir build_output_v7/deliver \
-  --repo yeahbear057-png/Ink-Box \
-  --upload-github \
-  --out update/version.json \
-  --notes "1.1.4 — ……"
-```
-
+2. 提交并打 tag（如 `v1.1.4`）。CI 构建两端产物后，`publish` job 会自动建 Release（`v1.1.4`），把安装包统一命名为 `Moxiap-<版本>-*` 并附上 `SHA256SUMS.txt`，不需要把产物下载回本机；
+3. 等 Release 出现后，更新 `update/version.json`：版本号、`notes`、`downloads` 两个地址指向刚发布的资产（`scripts/publish_release.py --out update/version.json` 可一步完成；本地没有产物文件时，手写这两个 URL 亦可）；
 4. 提交 `update/version.json` 并推送；
 5. 已安装的客户端最迟 6 小时内收到提示，或用户手动点「检查更新」立刻收到。
+
+> 顺序很重要：**先确认 Release 资产可下载，再推清单**。反过来会让用户看到一个「有新版本」但下载 404 的提示。
 
 脚本会先校验 `SHA256SUMS.txt`，哈希不符直接退出，不会写出指向坏包或空地址的清单。不加 `--upload-github` 时，`downloads` 会写成 `{endpoint}/releases/<文件名>`，需要自己把安装包放到该目录。
 
