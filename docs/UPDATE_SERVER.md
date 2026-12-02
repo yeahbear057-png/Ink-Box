@@ -59,9 +59,41 @@ https://cdn.example.com/moxiap
 
 1. 修改 `pubspec.yaml` 的 `version` 与 `lib/core/constants.dart` 的 `appVersion`、`versionLog`；
 2. 推送代码，等待 GitHub Actions 产出新安装包；
-3. 上传安装包到静态托管；
-4. 更新 `version.json` 的 `version`、`notes`、`downloads`；
-5. 已安装的客户端最迟 6 小时内会收到提示，或用户手动进「设置 → 版本更新记录」检查。
+3. 把产物放进一个目录（例如 `build_output_v3/deliver`），确保 `SHA256SUMS.txt` 与安装包同名；
+4. 用脚本生成 `version.json`（还能顺带传 GitHub Release）；
+5. 上传 `version.json`（与 `releases/` 目录）到静态托管；
+6. 已安装的客户端最迟 6 小时内会收到提示，或用户手动进「设置 → 版本更新记录」检查。
+
+### 3.1 用脚本发布（推荐）
+
+`scripts/publish_release.py` 只依赖标准库，做三件事：校验安装包哈希、生成 `version.json`、（可选）创建 GitHub Release 并上传安装包。
+
+**模式 A：安装包自己传到静态托管**
+
+```bash
+python scripts/publish_release.py --version 1.1.0 \
+  --dir build_output_v3/deliver \
+  --endpoint https://cdn.example.com/moxiap \
+  --notes "1.1.0 — 新增拆书与书籍标签。"
+```
+
+生成的 `downloads` 指向 `{endpoint}/releases/<文件名>`，把这些文件放到该目录即可。
+
+**模式 B：安装包传 GitHub Release，静态托管只放 version.json**
+
+```powershell
+$env:GH_TOKEN = "ghp_xxx"      # 需要 repo 权限
+python scripts/publish_release.py --version 1.1.0 `
+  --dir build_output_v3/deliver `
+  --endpoint https://cdn.example.com/moxiap `
+  --notes "1.1.0 — 新增拆书与书籍标签。" `
+  --upload-github
+```
+
+脚本会自动创建 `v1.1.0` 的 Release、逐个上传尚未存在的资源，并把 `downloads` 写成 Release 直链。
+这样静态托管压力最小，也方便用户手动下载。
+
+脚本对缺文件的处理是显式报错（例如 Android 包没下全），不会悄悄产出指向空地址的 `version.json`。
 
 ## 四、平台注意事项
 
