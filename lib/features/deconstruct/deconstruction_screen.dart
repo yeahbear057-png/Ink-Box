@@ -7,9 +7,7 @@ import '../../core/theme.dart';
 import '../../data/models/deconstruction_source.dart';
 import '../../domain/deconstruct/deconstruction_models.dart';
 import '../../providers/app_providers.dart';
-import '../../services/ai_service.dart';
-import '../../services/deconstruction_service.dart';
-import '../../services/deconstruction_store.dart';
+import '../../providers/deconstruction_controller.dart';
 import '../../services/text_extract.dart';
 import 'deconstruction_exporter.dart';
 
@@ -25,32 +23,22 @@ class DeconstructionScreen extends ConsumerStatefulWidget {
 }
 
 class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
-  final _store = DeconstructionStore();
-
-  bool _busy = false;
-  double _progress = 0;
-  String _status = '';
-  String? _error;
-  late DeconstructionResult? _result = widget.initialResult;
-  List<DeconstructionResult> _history = const [];
   int _tab = 0;
-  ExtractedText? _lastSource;
 
   @override
   void initState() {
     super.initState();
-    _loadHistory();
-  }
-
-  Future<void> _loadHistory() async {
-    try {
-      final list = await _store.list();
-      if (!mounted) return;
-      setState(() => _history = list);
-    } catch (_) {
-      // 桌面端首次运行或目录不可写时静默失败，不影响导入与拆解。
+    final initial = widget.initialResult;
+    if (initial != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(deconstructionControllerProvider.notifier).open(initial);
+      });
     }
   }
+
+  DeconstructionController get _controller =>
+      ref.read(deconstructionControllerProvider.notifier);
 
   // ---------------------------------------------------------------- 导入
   Future<void> _importFile() async {
@@ -84,7 +72,6 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
       _snack(extracted.error ?? '这个文件没有可解析的正文。');
       return;
     }
-    _lastSource = extracted;
     await _confirmAndAnalyze(extracted);
   }
 
@@ -147,7 +134,6 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
       sourceName: name,
       format: 'TXT',
     );
-    _lastSource = extracted;
     await _confirmAndAnalyze(extracted);
   }
 
@@ -200,77 +186,26 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
     );
     if (proceed != true) return;
 
-    await _analyze(source, config.model);
-  }
-
-  Future<void> _analyze(ExtractedText source, String modelName) async {
-    final config = await ref.read(defaultAiConfigProvider.future);
-    if (config == null) {
-      _snack('AI 配置已失效，请重新配置模型。');
-      return;
-    }
-    final user = await ref.read(currentUserProvider.future);
-    if (!mounted) return;
-
-    setState(() {
-      _busy = true;
-      _progress = 0;
-      _status = '准备中（$modelName）';
-      _error = null;
-      _result = null;
-    });
-
-    try {
-      final service = DeconstructionService(ref.read(aiServiceProvider));
-      final result = await service.analyze(
-        text: source.text,
-        sourceName: source.sourceName,
-        config: config,
-        userId: user?.id ?? 'anonymous',
-        onProgress: (status, progress) {
-          if (!mounted) return;
-          setState(() {
-            _status = status;
-            _progress = progress.clamp(0, 1);
-          });
-        },
-      );
-      if (!mounted) return;
-      setState(() {
-        _result = result;
-        _tab = 0;
-        _busy = false;
-        _progress = 1;
-        _status = '完成';
-      });
-      await _loadHistory();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = e is AiException ? e.message : e.toString();
-      });
-    }
+    await _controller.start(source, config: config);
   }
 
   Future<void> _openHistory(DeconstructionResult r) async {
-    setState(() {
-      _result = r;
-      _tab = 0;
-      _error = null;
-    });
+    _controller.open(r);
+    if (mounted) setState(() => _tab = 0);
   }
 
   Future<void> _deleteHistory(DeconstructionResult r) async {
-    await _store.delete(r.id);
+    await ref.read(deconstructionStoreProvider).delete(r.id);
     if (!mounted) return;
-    if (_result?.id == r.id) setState(() => _result = null);
-    await _loadHistory();
+    if (ref.read(deconstructionControllerProvider).result?.id == r.id) {
+      _controller.clearResult();
+    }
+    ref.invalidate(deconstructionHistoryProvider);
   }
 
   // ---------------------------------------------------------------- 导出
   Future<void> _export(String format) async {
-    final r = _result;
+    final r = ref.read(deconstructionControllerProvider).result;
     if (r == null) return;
     try {
       late final String path;
@@ -291,7 +226,7 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   }
 
   void _copyMarkdown() {
-    final r = _result;
+    final r = ref.read(deconstructionControllerProvider).result;
     if (r == null) return;
     Clipboard.setData(ClipboardData(text: DeconstructionExporter.buildMarkdown(r)));
     _snack('拆解报告（Markdown）已复制');
@@ -309,6 +244,12 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final task = ref.watch(deconstructionControllerProvider);
+    final history = ref.watch(deconstructionHistoryProvider).valueOrNull ?? const [];
+    final busy = task.running;
+    final result = task.result;
+    final error = task.error;
+
     return Scaffold(
       backgroundColor: MoxiapTheme.paper,
       body: LayoutBuilder(
@@ -322,27 +263,25 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
               children: [
                 _Header(
                   wide: wide,
-                  onImport: _busy ? null : _importFile,
-                  onPaste: _busy ? null : _pasteText,
-                  onReset: _result == null
-                      ? null
-                      : () => setState(() {
-                            _result = null;
-                            _error = null;
-                          }),
+                  onImport: busy ? null : _importFile,
+                  onPaste: busy ? null : _pasteText,
+                  onReset: result == null ? null : _controller.clearResult,
                 ),
                 const SizedBox(height: 26),
-                if (_busy) _ProgressCard(status: _status, progress: _progress),
-                if (!_busy && _error != null)
-                  _ErrorCard(
-                    message: _error!,
-                    onRetry: _lastSource == null
-                        ? null
-                        : () => _analyze(_lastSource!, '上次配置'),
+                if (busy)
+                  _ProgressCard(
+                    status: task.status,
+                    progress: task.progress,
+                    onCancel: _controller.cancel,
                   ),
-                if (!_busy && _result != null) ...[
+                if (!busy && error != null)
+                  _ErrorCard(
+                    message: error,
+                    onRetry: task.source == null ? null : _controller.retry,
+                  ),
+                if (!busy && result != null) ...[
                   _ResultHeader(
-                    result: _result!,
+                    result: result,
                     wide: wide,
                     onExport: _export,
                     onCopy: _copyMarkdown,
@@ -354,14 +293,14 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
                     labels: const ['概览', '人物', '主线', '暗线', '时间线', '设定', '大纲', '伏笔', '风险'],
                   ),
                   const SizedBox(height: 18),
-                  _ResultBody(result: _result!, tab: _tab),
+                  _ResultBody(result: result, tab: _tab),
                 ],
-                if (!_busy && _result == null) ...[
+                if (!busy && result == null) ...[
                   _IntroCard(wide: wide, onImport: _importFile, onPaste: _pasteText),
-                  if (_history.isNotEmpty) ...[
+                  if (history.isNotEmpty) ...[
                     const SizedBox(height: 30),
                     _HistoryList(
-                      items: _history,
+                      items: history,
                       onOpen: _openHistory,
                       onDelete: _deleteHistory,
                     ),
@@ -442,10 +381,15 @@ class _Header extends StatelessWidget {
 
 // ------------------------------------------------------------------ 进度
 class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.status, required this.progress});
+  const _ProgressCard({
+    required this.status,
+    required this.progress,
+    this.onCancel,
+  });
 
   final String status;
   final double progress;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -473,6 +417,18 @@ class _ProgressCard extends StatelessWidget {
                 '${(progress * 100).round()}%',
                 style: MoxiapTheme.caption(size: 11.5, spacing: .6, color: MoxiapTheme.inkMuted),
               ),
+              if (onCancel != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: onCancel,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('停止', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 14),
@@ -491,7 +447,7 @@ class _ProgressCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '长文会抽样分段提炼后汇总，请勿关闭页面。',
+            '可以切到其他板块，拆解会继续在后台进行，回来即可看到进度与结果。',
             style: MoxiapTheme.caption(size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
           ),
         ],

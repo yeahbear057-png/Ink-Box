@@ -8,6 +8,14 @@ import '../domain/deconstruct/deconstruction_prompts.dart';
 import 'ai_service.dart';
 import 'deconstruction_store.dart';
 
+/// 用户主动中断拆解时抛出，与真正的失败区分开（界面不显示成「拆解失败」）。
+class DeconstructionCancelled implements Exception {
+  const DeconstructionCancelled();
+
+  @override
+  String toString() => '拆解已取消';
+}
+
 /// 拆书流程编排：切章 → 采样 → 逐段提炼 → 汇总为结构化结果 → 归档。
 class DeconstructionService {
   DeconstructionService(this._ai, {DeconstructionStore? store})
@@ -39,10 +47,15 @@ class DeconstructionService {
     required AiConfig config,
     required String userId,
     void Function(String status, double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final cleaned = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
     if (cleaned.replaceAll(RegExp(r'\s'), '').length < 200) {
       throw AiException('正文太短（不足 200 字），无法拆解。请导入完整章节后再试。');
+    }
+
+    void ensureNotCancelled() {
+      if (isCancelled?.call() ?? false) throw const DeconstructionCancelled();
     }
 
     onProgress?.call('切分章节', .06);
@@ -53,6 +66,7 @@ class DeconstructionService {
     final notes = <String>[];
     var failed = 0;
     for (var i = 0; i < chunks.length; i++) {
+      ensureNotCancelled();
       final chunk = chunks[i];
       final progress = .10 + (.62 * i / chunks.length);
       onProgress?.call('提炼第 ${i + 1}/${chunks.length} 段 · ${chunk.title}', progress);
@@ -87,6 +101,7 @@ class DeconstructionService {
       throw AiException('全部片段提炼失败，请检查 AI 配置或网络后重试。');
     }
 
+    ensureNotCancelled();
     onProgress?.call(
       failed > 0 ? '汇总结构（$failed 段提炼失败，已跳过）' : '汇总人物、主线与时间线',
       .76,
@@ -104,6 +119,7 @@ class DeconstructionService {
     );
 
     var content = await _chatJson(config, userId, prompt);
+    ensureNotCancelled();
 
     onProgress?.call('解析结构化结果', .92);
     var json = _parseJson(content);

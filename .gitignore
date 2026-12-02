@@ -25,7 +25,6 @@ build/
 # 只忽略仓库根目录，避免误伤 platform_patches/android 等补丁目录
 /android/
 /ios/
-/test/
 /web/
 .flutter-plugins
 .flutter-plugins-dependencies

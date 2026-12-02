@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.1.3';
-  static const int buildNumber = 9;
+  static const String appVersion = '1.1.4';
+  static const int buildNumber = 10;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 2;
 
@@ -34,6 +34,7 @@ class AppConstants {
   static const String prefUpdateLastCheckAt = 'update_last_check_at';
 
   static const List<String> versionLog = [
+    '1.1.4 — 修复拆书被「切断」的问题：拆解任务改为后台持续运行，切到书籍库、设定、大纲等板块不会中断，回来后进度和结果都在；完成时会有提示，也可点「停止」主动中止。',
     '1.1.3 — 更新清单增加到三路地址（raw / jsDelivr / GitHub API），前一个连不上会自动换下一个；网络不通时会明确列出试过的地址。',
     '1.1.2 — 更新检查改为内置地址，不再需要填写端点：点「检查更新」即自动查询，有新版本会弹窗询问是否更新。',
     '1.1.1 — 修复更新检查的误导提示：检查失败时不再显示「已是最新版本」，而是明确说明是域名解析失败、超时、404 还是返回内容不对；示例地址会当场拦下并提示替换。',

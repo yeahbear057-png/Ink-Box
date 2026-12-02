@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/deconstruction_controller.dart';
 import '../deconstruct/deconstruction_screen.dart';
 import '../generator/generator_screen.dart';
 import '../library/library_screen.dart';
@@ -45,6 +46,37 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(appPrefsProvider);
     final position = _isDesktop ? prefs.navPosition : NavPosition.bottom;
+
+    // 拆书在后台跑完时，用户可能已经切到别的板块：给一条可点击的提示。
+    ref.listen(deconstructionControllerProvider, (prev, next) {
+      if (_index == 3 || !mounted) return;
+      if (prev?.running != true) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger == null) return;
+      if (next.phase == DeconstructionPhase.done) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('拆书完成：${next.result?.title ?? '未命名'}'),
+            action: SnackBarAction(
+              label: '查看',
+              onPressed: () => setState(() => _index = 3),
+            ),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      } else if (next.phase == DeconstructionPhase.failed) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('拆书失败：${next.error ?? '未知原因'}'),
+            action: SnackBarAction(
+              label: '查看',
+              onPressed: () => setState(() => _index = 3),
+            ),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+    });
 
     final page = switch (_index) {
       0 => const LibraryScreen(),
