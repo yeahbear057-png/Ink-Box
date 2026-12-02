@@ -1,99 +1,62 @@
-# 墨匣 · 应用内更新服务说明
+# 墨匣 · 应用内更新说明
 
-墨匣 1.0.1 起内置更新检查与下载：启动后自动检查一次，运行期间每 6 小时检查一次，应用回到前台时如距上次检查超过 1 小时也会补查。发现新版本弹出提示，可直接在应用内下载安装包并调起安装。
+墨匣 1.1.3 起，更新地址**内置在安装包里**，用户不需要填任何配置：进「版本更新记录」页自动查一次，点「检查更新」再查一次。启动时静默检查一次，运行期间每 6 小时一次，回到前台若距上次超过 1 小时也会补查。
 
-客户端只做两件事：
+客户端只做两件事：读版本清单判断有没有新版，按清单里的地址下载对应平台安装包。服务端不需要写任何接口，一个静态 JSON 文件就够。
 
-1. 请求 `{更新端点}/version` 获取版本信息；
-2. 按当前平台从返回的 JSON 中取下载地址，流式下载到本地后调起安装。
+## 一、清单地址（内置，按顺序尝试）
 
-所以服务端只需要一个静态 JSON 文件，不需要写任何接口。
+| 顺序 | 地址 | 说明 |
+| --- | --- | --- |
+| 1 | `https://raw.githubusercontent.com/yeahbear057-png/Ink-Box/main/update/version.json` | 直连、不缓存，最快看到新版本 |
+| 2 | `https://cdn.jsdelivr.net/gh/yeahbear057-png/Ink-Box@main/update/version.json` | CDN 兜底；`@main` 约有 12 小时缓存 |
+| 3 | `https://api.github.com/repos/yeahbear057-png/Ink-Box/contents/update/version.json` | GitHub Contents API，内容多包一层 base64，客户端会自动解包 |
 
-## 一、version.json 格式
+定义在 `lib/core/constants.dart` 的 `AppConstants.updateManifestUrls`。前一个失败（解析不到、超时、404、内容不对）就换下一个，三个都失败时提示「已依次尝试 3 个镜像地址」并给出具体原因。
+
+## 二、version.json 格式
 
 ```json
 {
-  "version": "1.0.2",
-  "notes": "1.0.2 — 修复大纲导出偶发乱码；优化 AI 续写稳定性。",
+  "version": "1.1.3",
+  "notes": "1.1.3 — 检查更新已内置地址……",
   "downloads": {
-    "android": "https://your-host.com/releases/Moxiap-1.0.2-arm64.apk",
-    "windows": "https://your-host.com/releases/Moxiap-Setup-1.0.2.exe"
+    "android": "https://github.com/.../releases/download/v1.1.3/Moxiap-1.1.3-Android-arm64.apk",
+    "windows": "https://github.com/.../releases/download/v1.1.3/Moxiap-1.1.3-Setup-win-x64.exe"
   },
-  "downloadUrl": "https://your-host.com/releases/"
+  "downloadUrl": "https://.../fallback"
 }
 ```
-
-字段说明：
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `version` | 是 | 最新版本号，必须大于客户端内置版本才会提示 |
-| `notes` | 否 | 更新日志，直接显示在弹窗与设置页 |
-| `downloads.android` | 否 | Android 安装包地址（`.apk`） |
-| `downloads.windows` | 否 | Windows 安装包地址（`.exe` / `.msi`；`.zip` 会定位到文件由用户手动解压） |
-| `downloadUrl` | 否 | 未配置平台专属地址时的兜底下载地址 |
+| `notes` | 否 | 更新说明，显示在弹窗与「版本更新记录」里 |
+| `downloads.android` | 否 | Android 安装包（`.apk`） |
+| `downloads.windows` | 否 | Windows 安装包（`.exe` / `.msi`；`.zip` 会定位到文件由用户手动解压） |
+| `downloadUrl` | 否 | 平台专属地址缺失时的兜底 |
 
 版本号按 `主.次.修订` 比较，`1.0.10` 大于 `1.0.9`；`+build` 与 `-beta` 后缀会被忽略。
 
-## 二、部署方式
-
-### 方式 A：GitHub Pages（推荐，免费）
-
-1. 在仓库新建 `gh-pages` 分支，或使用 `docs/` 目录开启 Pages；
-2. 放入 `version.json`，安装包放到同目录的 `releases/` 下；
-3. 设置页填写：`https://<用户名>.github.io/<仓库名>`
-
-### 方式 B：任意静态托管 / 对象存储
-
-腾讯云 COS、阿里云 OSS、Nginx 静态目录均可。把 `version.json` 与安装包上传后，在设置页填写目录地址即可，例如：
-
-```
-https://cdn.example.com/moxiap
-```
-
-应用会请求 `https://cdn.example.com/moxiap/version`。
-
-> 也可以直接填写完整地址 `https://cdn.example.com/moxiap/version.json`，客户端会原样请求；但推荐填目录，便于统一管理。
-
 ## 三、发版流程
 
-1. 修改 `pubspec.yaml` 的 `version` 与 `lib/core/constants.dart` 的 `appVersion`、`versionLog`；
-2. 推送代码，等待 GitHub Actions 产出新安装包；
-3. 把产物放进一个目录（例如 `build_output_v3/deliver`），确保 `SHA256SUMS.txt` 与安装包同名；
-4. 用脚本生成 `version.json`（还能顺带传 GitHub Release）；
-5. 上传 `version.json`（与 `releases/` 目录）到静态托管；
-6. 已安装的客户端最迟 6 小时内会收到提示，或用户手动进「设置 → 版本更新记录」检查。
-
-### 3.1 用脚本发布（推荐）
-
-`scripts/publish_release.py` 只依赖标准库，做三件事：校验安装包哈希、生成 `version.json`、（可选）创建 GitHub Release 并上传安装包。
-
-**模式 A：安装包自己传到静态托管**
+1. 改 `pubspec.yaml` 的 `version`，以及 `lib/core/constants.dart` 的 `appVersion`、`buildNumber`、`versionLog`；
+2. 提交并打 tag（如 `v1.1.4`），等 GitHub Actions 出包；
+3. 下载产物整理到 `build_output_vN/deliver`，用脚本一次性建 Release、传安装包、改写清单：
 
 ```bash
-python scripts/publish_release.py --version 1.1.0 \
-  --dir build_output_v3/deliver \
-  --endpoint https://cdn.example.com/moxiap \
-  --notes "1.1.0 — 新增拆书与书籍标签。"
+python scripts/publish_release.py --version 1.1.4 \
+  --dir build_output_v7/deliver \
+  --repo yeahbear057-png/Ink-Box \
+  --upload-github \
+  --out update/version.json \
+  --notes "1.1.4 — ……"
 ```
 
-生成的 `downloads` 指向 `{endpoint}/releases/<文件名>`，把这些文件放到该目录即可。
+4. 提交 `update/version.json` 并推送；
+5. 已安装的客户端最迟 6 小时内收到提示，或用户手动点「检查更新」立刻收到。
 
-**模式 B：安装包传 GitHub Release，静态托管只放 version.json**
-
-```powershell
-$env:GH_TOKEN = "ghp_xxx"      # 需要 repo 权限
-python scripts/publish_release.py --version 1.1.0 `
-  --dir build_output_v3/deliver `
-  --endpoint https://cdn.example.com/moxiap `
-  --notes "1.1.0 — 新增拆书与书籍标签。" `
-  --upload-github
-```
-
-脚本会自动创建 `v1.1.0` 的 Release、逐个上传尚未存在的资源，并把 `downloads` 写成 Release 直链。
-这样静态托管压力最小，也方便用户手动下载。
-
-脚本对缺文件的处理是显式报错（例如 Android 包没下全），不会悄悄产出指向空地址的 `version.json`。
+脚本会先校验 `SHA256SUMS.txt`，哈希不符直接退出，不会写出指向坏包或空地址的清单。不加 `--upload-github` 时，`downloads` 会写成 `{endpoint}/releases/<文件名>`，需要自己把安装包放到该目录。
 
 ## 四、平台注意事项
 
@@ -109,6 +72,16 @@ python scripts/publish_release.py --version 1.1.0 `
 - `.zip` 便携包会下载并在资源管理器中定位文件，需用户退出墨匣后解压覆盖；
 - 自签名证书首次运行仍会提示「未知发布者」，正式分发建议使用 EV 证书或 Azure Trusted Signing。
 
-## 五、未配置端点时
+## 五、想换托管怎么办
 
-设置页的「更新检查端点」留空时，应用不会发起任何网络请求，仅展示内置的版本记录，行为与旧版本一致。
+把 `AppConstants.updateManifestUrls` 换成一个自己的地址（COS / OSS / Nginx 静态目录均可）再发一版即可，其它逻辑不用动。建议保留至少一条 GitHub 地址做兜底。
+
+## 六、排查
+
+「检查更新」失败时页面会显示具体原因，按提示判断：
+
+- **域名无法解析** → 该地址在当前网络不通，属正常回退场景，客户端会自动试下一个；
+- **请求超时** → 网络慢或被墙，同上；
+- **服务器没有这个文件（404）** → 清单路径写错，或还没提交到 `main`；
+- **返回内容不是合法 JSON** → 命中了错误页或网页，检查地址是否被重定向；
+- **JSON 缺少 version 字段** → 清单内容不完整。
