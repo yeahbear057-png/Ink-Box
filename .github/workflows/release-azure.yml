@@ -30,6 +30,10 @@ jobs:
         shell: pwsh
         run: flutter create --platforms=windows --project-name moxiap --org com.moxiap .
 
+      - name: 窗口标题改为「墨匣」
+        shell: pwsh
+        run: python scripts/patch_windows_runner.py
+
       - name: 移除脚手架默认测试文件
         shell: pwsh
         run: if (Test-Path test/widget_test.dart) { Remove-Item test/widget_test.dart }

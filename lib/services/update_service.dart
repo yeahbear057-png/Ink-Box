@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +22,38 @@ class UpdateInfo {
   });
 }
 
+/// 检查结果的可信度。
+///
+/// 之前所有失败都退化成「本地版本记录 + 已是最新」，用户看到的是「已是新版本」，
+/// 完全无法判断到底是没网、地址写错还是服务器返回了脏数据，因此这里显式区分。
+enum UpdateCheckStatus {
+  /// 成功从服务器拿到并解析了版本信息。
+  ok,
+
+  /// 没有配置端点，属于正常状态。
+  notConfigured,
+
+  /// 网络层失败：域名解析不了、超时、TLS 失败等。
+  unreachable,
+
+  /// 连上了，但返回的不是可用的版本信息（404、HTML 页面、缺字段）。
+  badResponse,
+}
+
+class UpdateCheckResult {
+  final UpdateCheckStatus status;
+
+  /// 无论成败都返回一份可展示的信息：失败时是内置版本记录，保证页面不空。
+  final UpdateInfo info;
+
+  /// 失败原因或成功时的提醒（例如服务器没给当前平台的下载地址）。
+  final String? detail;
+
+  const UpdateCheckResult({required this.status, required this.info, this.detail});
+
+  bool get ok => status == UpdateCheckStatus.ok;
+}
+
 /// 版本更新检查。
 ///
 /// 约定的检查端点为 `{endpoint}/version`（若填写的地址本身以 `/version` 结尾则直接使用），
@@ -36,38 +69,130 @@ class UpdateInfo {
 ///   "downloadUrl": "https://…/fallback"
 /// }
 /// ```
-/// 未配置端点或请求失败时回退到本地版本记录。
 class UpdateService {
   static const String currentVersion = AppConstants.appVersion;
   final http.Client _client;
 
   UpdateService({http.Client? client}) : _client = client ?? http.Client();
 
-  Future<UpdateInfo> check({String? endpoint}) async {
+  Future<UpdateCheckResult> check({String? endpoint}) async {
     final base = endpoint?.trim() ?? '';
     if (base.isEmpty) {
-      return _local();
+      return UpdateCheckResult(
+        status: UpdateCheckStatus.notConfigured,
+        info: _local(),
+        detail: '尚未配置更新检查端点',
+      );
     }
+
+    final normalized = base.replaceAll(RegExp(r'/+$'), '');
+    final Uri uri;
     try {
-      final normalized = base.replaceAll(RegExp(r'/+$'), '');
-      final uri = Uri.parse(
+      uri = Uri.parse(
         normalized.endsWith('/version') ? normalized : '$normalized/version',
       );
-      final response =
-          await _client.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return _local();
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final remoteVersion =
-          (data['version'] as String?)?.trim() ?? currentVersion;
-      return UpdateInfo(
-        version: remoteVersion,
-        notes: (data['notes'] as String?) ?? AppConstants.versionLog.join('\n'),
-        downloadUrl: _pickDownload(data),
-        hasUpdate: _isNewer(remoteVersion, currentVersion),
-      );
-    } catch (_) {
-      return _local();
+      if (!uri.isScheme('http') && !uri.isScheme('https')) {
+        return _failure(
+          UpdateCheckStatus.unreachable,
+          '端点必须是 http:// 或 https:// 开头的完整地址',
+        );
+      }
+    } on FormatException {
+      return _failure(UpdateCheckStatus.unreachable, '端点地址格式不正确：$base');
     }
+
+    final http.Response response;
+    try {
+      response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      return _failure(UpdateCheckStatus.unreachable, '请求超时（10 秒），${uri.host} 无响应');
+    } on SocketException catch (e) {
+      return _failure(
+        UpdateCheckStatus.unreachable,
+        '无法连接 ${uri.host}：${_socketReason(e)}',
+      );
+    } on HandshakeException {
+      return _failure(
+        UpdateCheckStatus.unreachable,
+        '与 ${uri.host} 的 TLS 握手失败，证书可能无效或系统时间不对',
+      );
+    } on http.ClientException catch (e) {
+      return _failure(UpdateCheckStatus.unreachable, '请求失败：${e.message}');
+    } catch (e) {
+      return _failure(UpdateCheckStatus.unreachable, '请求失败：$e');
+    }
+
+    if (response.statusCode == 404) {
+      return _failure(
+        UpdateCheckStatus.badResponse,
+        '服务器没有这个文件（404）：${uri.toString()}',
+      );
+    }
+    if (response.statusCode != 200) {
+      return _failure(
+        UpdateCheckStatus.badResponse,
+        '服务器返回 HTTP ${response.statusCode}',
+      );
+    }
+
+    final Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        return _failure(
+          UpdateCheckStatus.badResponse,
+          '返回的不是 JSON 对象，可能命中了网页或错误页',
+        );
+      }
+      data = decoded;
+    } on FormatException {
+      return _failure(
+        UpdateCheckStatus.badResponse,
+        '返回内容不是合法 JSON（开头是「${_preview(response.body)}」）',
+      );
+    }
+
+    final remoteVersion = (data['version'] as String?)?.trim() ?? '';
+    if (remoteVersion.isEmpty) {
+      return _failure(
+        UpdateCheckStatus.badResponse,
+        'JSON 缺少 version 字段，无法判断是否有新版本',
+      );
+    }
+
+    final downloadUrl = _pickDownload(data);
+    final hasUpdate = _isNewer(remoteVersion, currentVersion);
+    final info = UpdateInfo(
+      version: remoteVersion,
+      notes: (data['notes'] as String?) ?? AppConstants.versionLog.join('\n'),
+      downloadUrl: downloadUrl,
+      hasUpdate: hasUpdate,
+    );
+    return UpdateCheckResult(
+      status: UpdateCheckStatus.ok,
+      info: info,
+      detail: hasUpdate && downloadUrl == null
+          ? '服务器有新版本，但 downloads 里没有 ${Platform.operatingSystem} 的下载地址'
+          : null,
+    );
+  }
+
+  UpdateCheckResult _failure(UpdateCheckStatus status, String detail) =>
+      UpdateCheckResult(status: status, info: _local(), detail: detail);
+
+  String _socketReason(SocketException e) {
+    final os = e.osError;
+    if (os == null) return e.message;
+    // 11001 = Windows 域名解析失败；-2/-5 为类 Unix 的 host not found。
+    if (os.errorCode == 11001 || os.errorCode == -2 || os.errorCode == -5) {
+      return '域名无法解析，请检查地址是否写错（${os.message}）';
+    }
+    return os.message;
+  }
+
+  String _preview(String body) {
+    final text = body.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return text.length > 40 ? '${text.substring(0, 40)}…' : text;
   }
 
   /// 优先取按平台区分的下载地址，其次取通用 downloadUrl。

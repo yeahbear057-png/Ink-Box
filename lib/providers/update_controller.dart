@@ -139,11 +139,26 @@ class UpdateController extends StateNotifier<UpdateState> {
 
     _lastCheckAt = DateTime.now().millisecondsSinceEpoch;
     state = state.copyWith(phase: UpdatePhase.checking, clearMessage: true);
-    final info = await _service.check(endpoint: endpoint);
+    final result = await _service.check(endpoint: endpoint);
     if (!mounted) return;
 
+    if (!result.ok) {
+      // 关键：请求失败不能显示成「已是最新版本」，否则用户以为检查成功了。
+      state = state.copyWith(
+        phase: UpdatePhase.error,
+        info: result.info,
+        message: result.detail,
+      );
+      return;
+    }
+
+    final info = result.info;
     if (!info.hasUpdate) {
-      state = state.copyWith(phase: UpdatePhase.upToDate, info: info);
+      state = state.copyWith(
+        phase: UpdatePhase.upToDate,
+        info: info,
+        message: result.detail,
+      );
       return;
     }
 
@@ -152,6 +167,7 @@ class UpdateController extends StateNotifier<UpdateState> {
     state = state.copyWith(
       phase: UpdatePhase.available,
       info: info,
+      message: result.detail,
       promptVisible: shouldPrompt,
     );
   }

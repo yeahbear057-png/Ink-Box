@@ -232,9 +232,19 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
   }
 
   Future<void> _saveAndCheck() async {
+    final endpoint = _endpointController.text.trim();
+    // 文档里的示例地址，直接用一定连不上，先把话说清楚，避免「点了没反应」。
+    if (endpoint.contains('your-host.com') || endpoint.contains('example.com')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('这是文档里的示例地址，请替换成你自己的托管地址后再检查'),
+        ),
+      );
+      return;
+    }
     final prefs = ref.read(appPrefsProvider);
     await ref.read(appPrefsProvider.notifier).update(
-          prefs.copyWith(updateEndpoint: _endpointController.text.trim()),
+          prefs.copyWith(updateEndpoint: endpoint),
         );
     await ref.read(updateControllerProvider.notifier).check();
   }
@@ -256,7 +266,7 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
           : '正在下载…',
       UpdatePhase.downloaded => '更新包已下载，可以安装',
       UpdatePhase.installing => '正在调起安装…',
-      UpdatePhase.error => '检查或下载失败',
+      UpdatePhase.error => '检查失败',
       UpdatePhase.idle => '尚未检查',
     };
 
@@ -282,7 +292,18 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
                     const SizedBox(height: 8),
                     Text(
                       state.message!,
-                      style: TextStyle(color: theme.colorScheme.error),
+                      style: TextStyle(
+                        color: state.phase == UpdatePhase.error
+                            ? theme.colorScheme.error
+                            : theme.textTheme.bodySmall?.color,
+                      ),
+                    ),
+                  ],
+                  if (state.phase == UpdatePhase.error) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '下面是应用内置的更新日志，不是服务器返回的内容',
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
                   if (downloading) ...[
@@ -334,8 +355,8 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
             controller: _endpointController,
             decoration: const InputDecoration(
               labelText: '更新检查端点',
-              hintText: 'https://your-host.com/update',
-              helperText: '填写版本信息所在目录，应用会请求 {端点}/version；留空则不检查',
+              hintText: 'https://cdn.example.com/moxiap',
+              helperText: '填版本文件所在目录即可，应用会请求 {端点}/version；留空则不检查',
             ),
             onSubmitted: (_) => _saveAndCheck(),
           ),
