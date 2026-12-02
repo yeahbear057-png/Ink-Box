@@ -40,6 +40,6 @@ git add update/version.json && git commit -m "release: 1.1.3" && git push
 
 ## 注意
 
-- 清单里写了 `1.1.2`，客户端 1.1.2 会显示「已是最新版本」；只有更高版本才会提示。
+- 清单里始终写最新版本号，装有同版本的客户端会显示「已是最新版本」；只有更高版本才会提示。
 - jsDelivr 对 `@main` 有缓存（约 12 小时），所以 raw 放在第一位，CDN 只作兜底。
 - 若某次发版发现 raw 或 jsDelivr 都不可达，把 `AppConstants.updateManifestUrls` 换成自己的对象存储地址（COS / OSS / Nginx 均可），改一版客户端即可。
