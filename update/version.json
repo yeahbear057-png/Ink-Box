@@ -1,8 +1,8 @@
 {
-  "version": "1.1.3",
-  "notes": "1.1.3 — 检查更新已内置地址：点一下即查询，有新版弹窗询问是否更新；raw / jsDelivr / GitHub API 三路自动切换，窗口标题显示「墨匣」。",
+  "version": "1.1.4",
+  "notes": "1.1.4 — 修复拆书被「切断」：拆解改为后台持续运行，切到书籍库、设定、大纲等板块不会中断，回来进度和结果都在；完成后有提示可直接跳回，进度卡也能点「停止」主动中止。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.1.3/Moxiap-1.1.3-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.1.3/Moxiap-1.1.3-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.1.4/Moxiap-1.1.4-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.1.4/Moxiap-1.1.4-Setup-win-x64.exe"
   }
 }
