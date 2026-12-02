@@ -182,12 +182,21 @@ jobs:
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p release
-          cp staging/windows/*Setup*.exe       "release/Moxiap-${VERSION}-Setup-win-x64.exe"
-          cp staging/windows/*portable*.zip    "release/Moxiap-${VERSION}-portable-win-x64.zip"
-          cp staging/android/flutter-apk/app-arm64-v8a-release.apk   "release/Moxiap-${VERSION}-Android-arm64.apk"
-          cp staging/android/flutter-apk/app-armeabi-v7a-release.apk "release/Moxiap-${VERSION}-Android-armv7.apk"
-          cp staging/android/flutter-apk/app-x86_64-release.apk      "release/Moxiap-${VERSION}-Android-x86_64.apk"
-          cp staging/android/bundle/release/app-release.aab          "release/Moxiap-${VERSION}-Android.aab"
+          # artifact 内的目录层级由 actions/upload-artifact 的公共父目录决定，
+          # 这里按文件名查找，避免层级变化导致 cp 失败。
+          pick() {
+            local pattern="$1" dest="$2"
+            local hit
+            hit="$(find staging -type f -name "$pattern" -print -quit)"
+            if [ -z "$hit" ]; then echo "找不到 $pattern" >&2; exit 1; fi
+            cp "$hit" "release/$dest"
+          }
+          pick '*Setup*.exe'                  "Moxiap-${VERSION}-Setup-win-x64.exe"
+          pick '*portable*.zip'               "Moxiap-${VERSION}-portable-win-x64.zip"
+          pick 'app-arm64-v8a-release.apk'    "Moxiap-${VERSION}-Android-arm64.apk"
+          pick 'app-armeabi-v7a-release.apk'  "Moxiap-${VERSION}-Android-armv7.apk"
+          pick 'app-x86_64-release.apk'       "Moxiap-${VERSION}-Android-x86_64.apk"
+          pick 'app-release.aab'              "Moxiap-${VERSION}-Android.aab"
           ls -lh release
           (cd release && sha256sum * > ../SHA256SUMS.txt)
 
