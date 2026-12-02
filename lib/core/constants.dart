@@ -1,10 +1,20 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.1.1';
-  static const int buildNumber = 7;
+  static const String appVersion = '1.1.2';
+  static const int buildNumber = 8;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 2;
+
+  /// 更新清单的内置地址，按顺序尝试，第一个成功即用。
+  ///
+  /// 清单托管在仓库的 `update/version.json`：
+  /// - raw.githubusercontent 直连、不缓存，能最快看到新版本；
+  /// - jsDelivr 走 CDN，是国内网络下 raw 不通时的兜底。
+  static const List<String> updateManifestUrls = [
+    'https://raw.githubusercontent.com/yeahbear057-png/Ink-Box/main/update/version.json',
+    'https://cdn.jsdelivr.net/gh/yeahbear057-png/Ink-Box@main/update/version.json',
+  ];
 
   /// 首次启动创建的超级管理员账号，登录后请立即修改密码。
   static const String defaultAdminUsername = 'admin';
@@ -22,6 +32,7 @@ class AppConstants {
   static const String prefUpdateLastCheckAt = 'update_last_check_at';
 
   static const List<String> versionLog = [
+    '1.1.2 — 更新检查改为内置地址，不再需要填写端点：点「检查更新」即自动走 raw / jsDelivr 双镜像查询，有新版本会弹窗询问是否更新。',
     '1.1.1 — 修复更新检查的误导提示：检查失败时不再显示「已是最新版本」，而是明确说明是域名解析失败、超时、404 还是返回内容不对；示例地址会当场拦下并提示替换。',
     '1.1.0 — 新增拆书：导入全文拆解人物、主线、暗线、时间线与分卷大纲，可导出 Xmind / Markdown / OPML；书籍新增标签体系，新建书籍改为类型下拉 + 标签多选。',
     '1.0.3 — 界面改版「宣纸书阁」：宋体标题、朱砂书脊、细线分隔；新增今日码字 / 连续创作 / 累计字数统计条。',

@@ -75,21 +75,53 @@ class UpdateService {
 
   UpdateService({http.Client? client}) : _client = client ?? http.Client();
 
-  Future<UpdateCheckResult> check({String? endpoint}) async {
-    final base = endpoint?.trim() ?? '';
-    if (base.isEmpty) {
+  /// 依次尝试多个地址，第一个成功即返回。
+  ///
+  /// 全失败时优先返回「连上了但内容不对」的那条，因为它更接近可修的问题
+  /// （路径写错、返回了 HTML）；全是网络问题时返回最后一个。
+  Future<UpdateCheckResult> check({List<String>? endpoints}) async {
+    final candidates = (endpoints ?? AppConstants.updateManifestUrls)
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (candidates.isEmpty) {
       return UpdateCheckResult(
         status: UpdateCheckStatus.notConfigured,
         info: _local(),
-        detail: '尚未配置更新检查端点',
+        detail: '没有可用的更新地址',
       );
     }
 
+    UpdateCheckResult? firstBadResponse;
+    UpdateCheckResult? lastFailure;
+    for (final base in candidates) {
+      final result = await _checkOne(base);
+      if (result.ok) return result;
+      lastFailure = result;
+      firstBadResponse ??= result.status == UpdateCheckStatus.badResponse
+          ? result
+          : null;
+    }
+
+    final chosen = firstBadResponse ?? lastFailure!;
+    final mirrored = candidates.length > 1;
+    return UpdateCheckResult(
+      status: chosen.status,
+      info: chosen.info,
+      detail: mirrored
+          ? '${chosen.detail}（已依次尝试 ${candidates.length} 个镜像地址）'
+          : chosen.detail,
+    );
+  }
+
+  Future<UpdateCheckResult> _checkOne(String base) async {
     final normalized = base.replaceAll(RegExp(r'/+$'), '');
     final Uri uri;
     try {
       uri = Uri.parse(
-        normalized.endsWith('/version') ? normalized : '$normalized/version',
+        normalized.endsWith('/version') || normalized.endsWith('.json')
+            ? normalized
+            : '$normalized/version',
       );
       if (!uri.isScheme('http') && !uri.isScheme('https')) {
         return _failure(

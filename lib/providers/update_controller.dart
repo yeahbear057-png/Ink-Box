@@ -80,10 +80,9 @@ class UpdateState {
 
 /// 更新检查控制器：启动时自动检查一次，之后每 6 小时后台检查。
 class UpdateController extends StateNotifier<UpdateState> {
-  UpdateController(this._ref, this._service, this._downloader)
+  UpdateController(this._service, this._downloader)
       : super(const UpdateState());
 
-  final Ref _ref;
   final UpdateService _service;
   final DownloadService _downloader;
 
@@ -98,10 +97,10 @@ class UpdateController extends StateNotifier<UpdateState> {
   void start() {
     if (_started || !mounted) return;
     _started = true;
-    _timer = Timer.periodic(interval, (_) => check(silent: true));
+    _timer = Timer.periodic(interval, (_) => check());
     // 等本地偏好加载完成后再静默检查。
     _startDelay = Timer(const Duration(seconds: 2), () {
-      if (mounted) check(silent: true);
+      if (mounted) check();
     });
   }
 
@@ -118,28 +117,18 @@ class UpdateController extends StateNotifier<UpdateState> {
     if (_lastCheckAt == 0) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastCheckAt < const Duration(hours: 1).inMilliseconds) return;
-    await check(silent: true);
+    await check();
   }
 
-  Future<void> check({bool silent = false}) async {
+  Future<void> check({bool forcePrompt = false}) async {
     if (state.phase == UpdatePhase.downloading ||
         state.phase == UpdatePhase.installing) {
-      return;
-    }
-    final endpoint = _ref.read(appPrefsProvider).updateEndpoint.trim();
-    if (endpoint.isEmpty) {
-      if (!silent) {
-        state = state.copyWith(
-          phase: UpdatePhase.idle,
-          message: '尚未配置更新检查端点',
-        );
-      }
       return;
     }
 
     _lastCheckAt = DateTime.now().millisecondsSinceEpoch;
     state = state.copyWith(phase: UpdatePhase.checking, clearMessage: true);
-    final result = await _service.check(endpoint: endpoint);
+    final result = await _service.check();
     if (!mounted) return;
 
     if (!result.ok) {
@@ -162,7 +151,8 @@ class UpdateController extends StateNotifier<UpdateState> {
       return;
     }
 
-    final shouldPrompt = await _shouldPrompt(info.version);
+    // 用户主动点「检查更新」时一定要弹窗，不受「24 小时内不重复提醒」限制。
+    final shouldPrompt = forcePrompt || await _shouldPrompt(info.version);
     if (!mounted) return;
     state = state.copyWith(
       phase: UpdatePhase.available,
@@ -268,7 +258,6 @@ final downloadServiceProvider =
 final updateControllerProvider =
     StateNotifierProvider<UpdateController, UpdateState>((ref) {
   final controller = UpdateController(
-    ref,
     ref.watch(updateServiceProvider),
     ref.watch(downloadServiceProvider),
   );

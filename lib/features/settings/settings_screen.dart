@@ -207,46 +207,14 @@ class UpdateScreen extends ConsumerStatefulWidget {
 }
 
 class _UpdateScreenState extends ConsumerState<UpdateScreen> {
-  late final TextEditingController _endpointController;
-
   @override
   void initState() {
     super.initState();
-    _endpointController = TextEditingController(
-      text: ref.read(appPrefsProvider).updateEndpoint,
-    );
+    // 进入页面自动查一次，用户点「检查更新」时再强制查一次。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final saved = ref.read(appPrefsProvider).updateEndpoint;
-      if (saved.isNotEmpty && _endpointController.text.isEmpty) {
-        _endpointController.text = saved;
-      }
       ref.read(updateControllerProvider.notifier).check();
     });
-  }
-
-  @override
-  void dispose() {
-    _endpointController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveAndCheck() async {
-    final endpoint = _endpointController.text.trim();
-    // 文档里的示例地址，直接用一定连不上，先把话说清楚，避免「点了没反应」。
-    if (endpoint.contains('your-host.com') || endpoint.contains('example.com')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('这是文档里的示例地址，请替换成你自己的托管地址后再检查'),
-        ),
-      );
-      return;
-    }
-    final prefs = ref.read(appPrefsProvider);
-    await ref.read(appPrefsProvider.notifier).update(
-          prefs.copyWith(updateEndpoint: endpoint),
-        );
-    await ref.read(updateControllerProvider.notifier).check();
   }
 
   @override
@@ -328,7 +296,7 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
                       OutlinedButton.icon(
                         onPressed: state.busy
                             ? null
-                            : () => controller.check(),
+                            : () => controller.check(forcePrompt: true),
                         icon: const Icon(Icons.refresh),
                         label: const Text('检查更新'),
                       ),
@@ -351,22 +319,9 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _endpointController,
-            decoration: const InputDecoration(
-              labelText: '更新检查端点',
-              hintText: 'https://cdn.example.com/moxiap',
-              helperText: '填版本文件所在目录即可，应用会请求 {端点}/version；留空则不检查',
-            ),
-            onSubmitted: (_) => _saveAndCheck(),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _saveAndCheck,
-              child: const Text('保存并检查'),
-            ),
+          Text(
+            '更新来源已内置，无需配置。检查会按顺序尝试多个镜像地址，任一成功即可。',
+            style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
           Text('更新日志', style: theme.textTheme.titleMedium),
