@@ -167,7 +167,7 @@ class UpdateService {
       );
     }
 
-    final Map<String, dynamic> data;
+    Map<String, dynamic> data;
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
@@ -183,6 +183,10 @@ class UpdateService {
         '返回内容不是合法 JSON（开头是「${_preview(response.body)}」）',
       );
     }
+
+    // GitHub Contents API 会把文件内容再包一层 base64，这里拆开。
+    final unwrapped = _unwrapContentsApi(data);
+    if (unwrapped != null) data = unwrapped;
 
     final remoteVersion = (data['version'] as String?)?.trim() ?? '';
     if (remoteVersion.isEmpty) {
@@ -220,6 +224,22 @@ class UpdateService {
       return '域名无法解析，请检查地址是否写错（${os.message}）';
     }
     return os.message;
+  }
+
+  /// GitHub Contents API 会把文件内容再包一层 base64：
+  /// `{"content": "...", "encoding": "base64"}`，这里拆出来还原成真正的清单。
+  Map<String, dynamic>? _unwrapContentsApi(Map<String, dynamic> data) {
+    if (data.containsKey('version')) return null;
+    final content = data['content'];
+    if (content is! String || content.isEmpty) return null;
+    try {
+      final text =
+          utf8.decode(base64Decode(content.replaceAll(RegExp(r'\s'), '')));
+      final decoded = jsonDecode(text);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   String _preview(String body) {
