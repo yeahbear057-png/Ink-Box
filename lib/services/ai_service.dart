@@ -23,11 +23,18 @@ class AiResult {
   final int promptTokens;
   final int completionTokens;
 
+  /// 结束原因：stop / length（被 max_tokens 截断）/ content_filter 等。
+  final String finishReason;
+
   const AiResult({
     required this.content,
     this.promptTokens = 0,
     this.completionTokens = 0,
+    this.finishReason = '',
   });
+
+  /// 输出被 max_tokens 截断，内容不完整。
+  bool get truncated => finishReason == 'length';
 }
 
 class AiException implements Exception {
@@ -36,6 +43,39 @@ class AiException implements Exception {
 
   @override
   String toString() => 'AI 服务异常：$message';
+}
+
+/// 请求成功但正文为空：多见于思考型模型把 token 预算全用在思维链上。
+class AiEmptyResponse extends AiException {
+  /// 服务端返回的 finish_reason，用于判断是截断还是被过滤。
+  final String finishReason;
+
+  /// 是否只返回了 reasoning_content（思考过程）。
+  final bool reasoningOnly;
+
+  /// 本次请求允许的输出上限。
+  final int maxTokens;
+
+  AiEmptyResponse({
+    required this.finishReason,
+    required this.reasoningOnly,
+    required this.maxTokens,
+  }) : super(_describe(finishReason, reasoningOnly, maxTokens));
+
+  static String _describe(String finishReason, bool reasoningOnly, int maxTokens) {
+    if (reasoningOnly) {
+      return '模型只返回了思考过程，正文为空（max_tokens=$maxTokens 被思维链耗尽）。'
+          '已尝试加大输出预算；若仍失败，请换用非思考型模型或在模型侧关闭深度思考。';
+    }
+    if (finishReason == 'length') {
+      return '输出被 max_tokens=$maxTokens 截断，正文为空。请调高输出上限后重试。';
+    }
+    if (finishReason == 'content_filter') {
+      return '内容被服务端安全策略拦截，正文为空。可尝试缩短原文或换用其他模型。';
+    }
+    return '模型返回了空内容${finishReason.isEmpty ? '' : '（finish_reason=$finishReason）'}。'
+        '可能是该模型不支持这么长的输入，或当前 Key 无权调用此模型。';
+  }
 }
 
 /// OpenAI 兼容协议 AI 客户端：用户自带 API Key，可对接任意兼容端点。
@@ -84,17 +124,55 @@ class AiService {
 
     final choices = data['choices'] as List? ?? [];
     if (choices.isEmpty) throw AiException('响应中没有 choices');
-    final content = (choices.first['message']?['content'] as String?) ?? '';
+    final first = choices.first is Map ? choices.first as Map : const {};
+    final message = first['message'] is Map ? first['message'] as Map : const {};
+    final content = _readContent(message['content']);
+    final finishReason = (first['finish_reason'] as String?) ?? '';
+    final reasoning = _readContent(message['reasoning_content']).trim();
     final usage = data['usage'] as Map<String, dynamic>?;
     final promptTokens = (usage?['prompt_tokens'] as num?)?.toInt() ?? 0;
     final completionTokens = (usage?['completion_tokens'] as num?)?.toInt() ?? 0;
 
-    await _record(userId, config.model, promptTokens, completionTokens);
+    // 记账失败不能连累已经拿到的正文（DB 锁、外键、磁盘满都可能在这里抛）。
+    try {
+      await _record(userId, config.model, promptTokens, completionTokens);
+    } catch (_) {}
+    if (content.trim().isEmpty) {
+      throw AiEmptyResponse(
+        finishReason: finishReason,
+        reasoningOnly: reasoning.isNotEmpty,
+        maxTokens: maxTokens ?? config.maxTokens,
+      );
+    }
+
     return AiResult(
       content: content,
       promptTokens: promptTokens,
       completionTokens: completionTokens,
+      finishReason: finishReason,
     );
+  }
+
+  /// 兼容三种常见返回形态：字符串、多模态分段数组、以及 null。
+  static String _readContent(dynamic raw) {
+    if (raw is String) return raw;
+    if (raw is List) {
+      final buffer = StringBuffer();
+      for (final part in raw) {
+        if (part is String) {
+          buffer.write(part);
+        } else if (part is Map) {
+          final text = part['text'];
+          if (text is String) {
+            buffer.write(text);
+          } else if (text is Map && text['content'] is String) {
+            buffer.write(text['content']);
+          }
+        }
+      }
+      return buffer.toString();
+    }
+    return '';
   }
 
   /// 测试连通性：发一条最小请求，把常见错误翻译成可直接执行的提示。
@@ -220,7 +298,9 @@ class AiService {
     }
 
     final estimated = (buffer.length / 2).round();
-    await _record(userId, config.model, 0, estimated);
+    try {
+      await _record(userId, config.model, 0, estimated);
+    } catch (_) {}
   }
 
   Map<String, String> _headers(AiConfig config) => {
