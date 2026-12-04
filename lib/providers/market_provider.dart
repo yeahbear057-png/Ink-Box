@@ -42,11 +42,13 @@ class MarketRankState {
 
 final marketRankProvider =
     StateNotifierProvider.family<MarketRankController, MarketRankState, String>(
-  (ref, rankId) => MarketRankController(ref.watch(marketServiceProvider), rankId),
+  (ref, rankId) =>
+      MarketRankController(ref.watch(marketServiceProvider), rankId),
 );
 
 class MarketRankController extends StateNotifier<MarketRankState> {
-  MarketRankController(this._service, this.rankId) : super(const MarketRankState()) {
+  MarketRankController(this._service, this.rankId)
+      : super(const MarketRankState()) {
     load();
   }
 
@@ -99,3 +101,9 @@ class MarketRankController extends StateNotifier<MarketRankState> {
 
   Future<void> refresh() => load(force: true);
 }
+
+/// 跨平台检索：按查询词缓存一次结果，避免每次重建都重抓。
+final marketSearchProvider = FutureProvider.autoDispose
+    .family<MarketSearchResult, String>((ref, query) async {
+  return ref.watch(marketServiceProvider).search(query);
+});

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +8,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../domain/market/market_models.dart';
 import '../../providers/market_provider.dart';
+import '../../providers/shelf_provider.dart';
+import '../common/page_header.dart';
+import '../shelf/shelf_actions.dart';
 
-/// 市场：各平台公开榜单 + 题材分布，给作者看「现在什么在榜上」。
+/// 市场：各平台公开榜单 + 跨平台搜索 + 一键收进书架。
 class MarketScreen extends ConsumerStatefulWidget {
   const MarketScreen({super.key});
 
@@ -19,8 +24,19 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
   String _platformId = MarketCatalog.platforms.first.id;
   String _rankId = MarketCatalog.defaultRank.id;
 
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+
   MarketPlatform get _platform =>
       MarketCatalog.platforms.firstWhere((p) => p.id == _platformId);
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _selectPlatform(MarketPlatform platform) {
     if (platform.id == _platformId) return;
@@ -28,6 +44,25 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
       _platformId = platform.id;
       if (platform.ranks.isNotEmpty) _rankId = platform.ranks.first.id;
     });
+  }
+
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    final text = value.trim();
+    if (text.isEmpty) {
+      setState(() => _query = '');
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 550), () {
+      if (!mounted) return;
+      setState(() => _query = text);
+    });
+  }
+
+  void _clearQuery() {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() => _query = '');
   }
 
   Future<void> _open(String url) async {
@@ -50,6 +85,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final searching = _query.isNotEmpty;
     return Scaffold(
       backgroundColor: MoxiapTheme.paper,
       body: LayoutBuilder(
@@ -60,42 +96,66 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
             padding: EdgeInsets.fromLTRB(hPad, wide ? 38 : 22, hPad, 48),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 980),
+                constraints: const BoxConstraints(maxWidth: 1000),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _Header(
+                    PageHeader(
                       wide: wide,
-                      platform: _platform,
-                      onOpenPlatform: () => _open(_platform.officialUrl),
+                      title: '市场',
+                      subtitle: '各大平台榜单与跨平台搜索，看看读者现在在追什么',
+                      actions: [
+                        OutlinedButton.icon(
+                          onPressed: searching
+                              ? null
+                              : () => _open(_platform.officialUrl),
+                          icon: const Icon(Icons.open_in_new, size: 16),
+                          label: Text(
+                            searching ? '检索中' : '打开${_platform.name}',
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 18),
-                    _PlatformBar(
-                      current: _platformId,
-                      onSelect: _selectPlatform,
+                    _SearchBar(
+                      controller: _searchController,
+                      onChanged: _onQueryChanged,
+                      onClear: _clearQuery,
+                      hint: '搜索书名、作者或题材，例如「玄鉴仙族」「无限流」',
                     ),
-                    const SizedBox(height: 14),
-                    if (_platform.crawlable) ...[
-                      _RankBar(
-                        platform: _platform,
-                        current: _rankId,
-                        onSelect: (id) => setState(() => _rankId = id),
-                      ),
+                    const SizedBox(height: 16),
+                    if (searching)
+                      _SearchView(
+                        query: _query,
+                        onOpen: _open,
+                        onBack: _clearQuery,
+                      )
+                    else ...[
+                      _PlatformBar(
+                          current: _platformId, onSelect: _selectPlatform),
                       const SizedBox(height: 14),
-                      _RankBoard(rankId: _rankId, onOpen: _open),
-                    ] else
-                      _PlatformEntry(platform: _platform, onOpen: _open),
-                    const SizedBox(height: 20),
-                    Text(
-                      '榜单数据来自各平台公开页面，应用只做整理与展示；'
-                      '排名与作品版权归原平台所有。平台改版可能导致抓取失败，'
-                      '此时可打开官方榜单查看。',
-                      style: MoxiapTheme.caption(
-                        size: 11,
-                        spacing: .4,
-                        color: MoxiapTheme.inkFaint,
+                      if (_platform.crawlable) ...[
+                        _RankBar(
+                          platform: _platform,
+                          current: _rankId,
+                          onSelect: (id) => setState(() => _rankId = id),
+                        ),
+                        const SizedBox(height: 14),
+                        _RankBoard(rankId: _rankId, onOpen: _open),
+                      ] else
+                        _PlatformEntry(platform: _platform, onOpen: _open),
+                      const SizedBox(height: 20),
+                      Text(
+                        '榜单数据来自各平台公开页面，应用只做整理与展示；'
+                        '排名与作品版权归原平台所有。平台改版可能导致抓取失败，'
+                        '此时可打开官方榜单查看。',
+                        style: MoxiapTheme.caption(
+                          size: 11,
+                          spacing: .4,
+                          color: MoxiapTheme.inkFaint,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -107,54 +167,266 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
   }
 }
 
-// ------------------------------------------------------------------ 顶部
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.wide,
-    required this.platform,
-    required this.onOpenPlatform,
+// ------------------------------------------------------------------ 搜索
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+    required this.hint,
   });
 
-  final bool wide;
-  final MarketPlatform platform;
-  final VoidCallback onOpenPlatform;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+  final String hint;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      decoration: BoxDecoration(
+        color: MoxiapTheme.paperCardSoft,
+        border: Border.all(color: MoxiapTheme.paperLine),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        textInputAction: TextInputAction.search,
+        cursorColor: MoxiapTheme.cinnabar,
+        cursorWidth: 1.2,
+        style: const TextStyle(
+            fontSize: 13, color: MoxiapTheme.ink, letterSpacing: .3),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          hintText: hint,
+          hintStyle: const TextStyle(
+            fontSize: 12.5,
+            color: MoxiapTheme.inkFaint,
+            letterSpacing: .3,
+          ),
+          prefixIcon:
+              const Icon(Icons.search, size: 18, color: MoxiapTheme.inkMuted),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 38, minHeight: 38),
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) => value.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    onPressed: onClear,
+                    tooltip: '清空',
+                    icon: const Icon(Icons.close,
+                        size: 16, color: MoxiapTheme.inkFaint),
+                    splashRadius: 16,
+                  ),
+          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchView extends ConsumerWidget {
+  const _SearchView({
+    required this.query,
+    required this.onOpen,
+    required this.onBack,
+  });
+
+  final String query;
+  final Future<void> Function(String url) onOpen;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(marketSearchProvider(query));
+    final shelf = ref.watch(shelfProvider);
+
+    return async.when(
+      loading: () => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 46),
+        child: Column(
+          children: [
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 1.6),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              '正在检索 ${MarketCatalog.searchRanks.length} 个榜单，并翻查本地缓存…',
+              style: MoxiapTheme.caption(size: 11.5, spacing: .4),
+            ),
+          ],
+        ),
+      ),
+      error: (e, _) => _ErrorNote(
+        message: '检索失败：$e',
+        onRetry: () => ref.invalidate(marketSearchProvider(query)),
+        onOpen: null,
+      ),
+      data: (result) {
+        if (!result.hasHits) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 44),
+            child: Column(
+              children: [
+                Text(
+                  '未 找 到 相 关 作 品',
+                  style: MoxiapTheme.serif(
+                    size: 15,
+                    color: MoxiapTheme.inkFaint,
+                    letterSpacing: 4,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '换一个书名、作者或题材试试；也可以先去对应榜单里翻一翻。',
+                  textAlign: TextAlign.center,
+                  style: MoxiapTheme.caption(size: 11.5, spacing: .3),
+                ),
+                const SizedBox(height: 18),
+                OutlinedButton(onPressed: onBack, child: const Text('返回榜单')),
+              ],
+            ),
+          );
+        }
+
+        final failed = result.groups.where((g) => g.error != null).length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 10,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '「${result.query}」找到 ${result.total} 本',
+                  style: MoxiapTheme.serif(size: 15, letterSpacing: 1.2),
+                ),
+                Text(
+                  '检索了 ${result.rankCount} 个榜单'
+                  '${failed > 0 ? ' · $failed 个平台未返回' : ''}',
+                  style: MoxiapTheme.caption(size: 11, spacing: .3),
+                ),
+                TextButton(
+                  onPressed: onBack,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 30),
+                  ),
+                  child: const Text('返回榜单'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (final group in result.groups)
+              _SearchGroupCard(
+                group: group,
+                onOpen: onOpen,
+                inShelf: (book) => shelf.contains(book.title, group.platformId),
+                onAdd: (book) {
+                  final platform = MarketCatalog.platformById(group.platformId);
+                  if (platform == null) return;
+                  addMarketBookToShelf(context, ref, book, platform);
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SearchGroupCard extends StatelessWidget {
+  const _SearchGroupCard({
+    required this.group,
+    required this.onOpen,
+    required this.inShelf,
+    required this.onAdd,
+  });
+
+  final MarketSearchGroup group;
+  final Future<void> Function(String url) onOpen;
+  final bool Function(MarketBook book) inShelf;
+  final ValueChanged<MarketBook> onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = MarketCatalog.platformById(group.platformId);
+    final accent =
+        platform == null ? MoxiapTheme.cinnabar : Color(platform.accent);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        color: MoxiapTheme.paperCard,
+        border: Border.all(color: MoxiapTheme.paperLine),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(
-                '市场',
-                style: MoxiapTheme.serif(
-                  size: wide ? 30 : 25,
-                  letterSpacing: 6,
-                  color: MoxiapTheme.ink,
-                ),
+              Container(
+                width: 6,
+                height: 6,
+                decoration:
+                    BoxDecoration(color: accent, shape: BoxShape.circle),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(width: 7),
               Text(
-                '各大平台的畅销与热门榜单，看看读者现在在追什么',
-                style: MoxiapTheme.caption(
-                  size: 12,
-                  spacing: .6,
-                  color: MoxiapTheme.inkMuted,
-                ),
+                group.platformName,
+                style: MoxiapTheme.serif(size: 13.5, letterSpacing: 1),
               ),
+              const SizedBox(width: 6),
+              Text(
+                '${group.books.length} 本',
+                style: MoxiapTheme.caption(size: 10.5, spacing: .2),
+              ),
+              if (group.fromCache) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '含缓存',
+                  style: MoxiapTheme.caption(
+                    size: 10,
+                    spacing: .2,
+                    color: MoxiapTheme.inkFaint,
+                  ),
+                ),
+              ],
             ],
           ),
-        ),
-        const SizedBox(width: 12),
-        OutlinedButton.icon(
-          onPressed: onOpenPlatform,
-          icon: const Icon(Icons.open_in_new, size: 16),
-          label: Text('打开${platform.name}'),
-        ),
-      ],
+          if (group.error != null && group.books.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                group.error!,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  height: 1.6,
+                  color: MoxiapTheme.cinnabarDeep,
+                ),
+              ),
+            ),
+          for (final book in group.books.take(12))
+            _BookRow(
+              book: book,
+              onTap: () => onOpen(book.url),
+              inShelf: inShelf(book),
+              onAdd: () => onAdd(book),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -211,7 +483,9 @@ class _PlatformPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             border: Border.all(
-              color: selected ? color.withValues(alpha: .55) : MoxiapTheme.paperLine,
+              color: selected
+                  ? color.withValues(alpha: .55)
+                  : MoxiapTheme.paperLine,
             ),
             borderRadius: BorderRadius.circular(3),
           ),
@@ -285,6 +559,9 @@ class _RankBoard extends ConsumerWidget {
     final state = ref.watch(marketRankProvider(rankId));
     final controller = ref.read(marketRankProvider(rankId).notifier);
     final rank = MarketCatalog.rankById(rankId);
+    final platform =
+        rank == null ? null : MarketCatalog.platformById(rank.platformId);
+    final shelf = ref.watch(shelfProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,7 +602,15 @@ class _RankBoard extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           for (final book in state.books)
-            _BookRow(book: book, onTap: () => onOpen(book.url)),
+            _BookRow(
+              book: book,
+              onTap: () => onOpen(book.url),
+              inShelf:
+                  platform != null && shelf.contains(book.title, platform.id),
+              onAdd: platform == null
+                  ? null
+                  : () => addMarketBookToShelf(context, ref, book, platform),
+            ),
         ] else if (state.loading) ...[
           const SizedBox(height: 40),
           const Center(child: CircularProgressIndicator(strokeWidth: 2)),
@@ -364,9 +649,8 @@ class _StatusBar extends StatelessWidget {
   static String _time(DateTime? time) {
     if (time == null) return '尚未抓取';
     final now = DateTime.now();
-    final sameDay = now.year == time.year &&
-        now.month == time.month &&
-        now.day == time.day;
+    final sameDay =
+        now.year == time.year && now.month == time.month && now.day == time.day;
     final hm =
         '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
     if (sameDay) return '今天 $hm';
@@ -485,8 +769,9 @@ class _InsightCard extends StatelessWidget {
     final max = insight.categories.isEmpty
         ? 1
         : insight.categories.first.count.clamp(1, 999);
-    final shortRatio =
-        insight.total == 0 ? 0 : (insight.shortBooks / insight.total * 100).round();
+    final shortRatio = insight.total == 0
+        ? 0
+        : (insight.shortBooks / insight.total * 100).round();
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -614,10 +899,17 @@ class _Metric extends StatelessWidget {
 
 // ------------------------------------------------------------------ 书籍行
 class _BookRow extends StatelessWidget {
-  const _BookRow({required this.book, required this.onTap});
+  const _BookRow({
+    required this.book,
+    required this.onTap,
+    this.inShelf = false,
+    this.onAdd,
+  });
 
   final MarketBook book;
   final VoidCallback onTap;
+  final bool inShelf;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -681,7 +973,7 @@ class _BookRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -694,11 +986,31 @@ class _BookRow extends StatelessWidget {
                       color: MoxiapTheme.cinnabar,
                     ),
                   ),
-                const SizedBox(height: 4),
-                const Icon(
-                  Icons.open_in_new,
-                  size: 13,
-                  color: MoxiapTheme.inkFaint,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onAdd != null)
+                      IconButton(
+                        onPressed: inShelf ? null : onAdd,
+                        tooltip: inShelf ? '已在书架' : '加入书架',
+                        icon: Icon(
+                          inShelf
+                              ? Icons.bookmark_added
+                              : Icons.bookmark_add_outlined,
+                          size: 16,
+                          color: inShelf
+                              ? MoxiapTheme.cinnabar
+                              : MoxiapTheme.inkFaint,
+                        ),
+                        splashRadius: 16,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    const Icon(
+                      Icons.open_in_new,
+                      size: 13,
+                      color: MoxiapTheme.inkFaint,
+                    ),
+                  ],
                 ),
               ],
             ),

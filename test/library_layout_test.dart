@@ -78,7 +78,7 @@ void main() {
 
   testWidgets('桌面宽屏无溢出', (tester) async {
     await pumpAt(tester, const Size(1440, 900));
-    expect(find.text('书籍库'), findsOneWidget);
+    expect(find.text('作品'), findsOneWidget);
     expect(find.text('今 日 码 字'), findsOneWidget);
     expect(find.text('山河入墨'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -86,7 +86,7 @@ void main() {
 
   testWidgets('手机竖屏无溢出', (tester) async {
     await pumpAt(tester, const Size(390, 844));
-    expect(find.text('书籍库'), findsOneWidget);
+    expect(find.text('作品'), findsOneWidget);
     expect(find.text('连 续 创 作'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

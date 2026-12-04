@@ -88,6 +88,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('导入后自动识别目录，可按目录勾选分析范围', (tester) async {
+    tester.view.physicalSize = const Size(1100, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    await _openSettingsDialog(tester);
+
+    expect(find.text('目录'), findsOneWidget);
+    expect(find.textContaining('已选 30 / 30 章'), findsOneWidget);
+    expect(find.text('第1章 夜行'), findsOneWidget);
+
+    // 全不选后不能开始；前 10 章可以恢复。
+    await tester.tap(find.text('全不选'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('还没有选择章节'), findsOneWidget);
+    final start = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '开始拆解'),
+    );
+    expect(start.onPressed, isNull);
+
+    await tester.tap(find.text('前 10 章'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已选 10 / 30 章'), findsOneWidget);
+    final enabled = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '开始拆解'),
+    );
+    expect(enabled.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('窄屏下拆分弹窗仍可滚动且不溢出', (tester) async {
     tester.view.physicalSize = const Size(380, 760);
     tester.view.devicePixelRatio = 1;

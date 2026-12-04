@@ -47,16 +47,20 @@ class MarketService {
     }
   }
 
-  Future<MarketSnapshot> fetch(MarketRank rank) async {
+  Future<MarketSnapshot> fetch(
+    MarketRank rank, {
+    Duration timeout = const Duration(seconds: 18),
+  }) async {
     final uri = Uri.parse(rank.url);
     http.Response response;
     try {
       response = await _client.get(uri, headers: {
         'User-Agent': _userAgent,
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept':
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'zh-CN,zh;q=0.9',
         'Cache-Control': 'no-cache',
-      }).timeout(const Duration(seconds: 18));
+      }).timeout(timeout);
     } on TimeoutException {
       throw const MarketException('请求超时（18 秒），可能是网络不稳定或平台限速，稍后再试。');
     } catch (e) {
@@ -74,6 +78,8 @@ class MarketService {
     final books = switch (rank.platformId) {
       'qidian' => _parseQidian(html),
       'qimao' => _parseQimao(html),
+      'q17k' => _parse17k(html),
+      'tadu' => _parseTadu(html),
       _ => <MarketBook>[],
     };
 
@@ -128,7 +134,8 @@ class MarketService {
       final href = _first(attrs, RegExp(r'href="([^"]+)"'));
       final rankText = _first(inner, RegExp(r'_ranking[^"]*">\s*(\d+)\s*<'));
       final sub = _stripTags(
-        _first(inner, RegExp(r'<p class="_subTitle[^"]*"[^>]*>(.*?)</p>', dotAll: true)),
+        _first(inner,
+            RegExp(r'<p class="_subTitle[^"]*"[^>]*>(.*?)</p>', dotAll: true)),
       );
       final parts = sub
           .split('·')
@@ -136,7 +143,8 @@ class MarketService {
           .where((e) => e.isNotEmpty)
           .toList();
       final intro = _stripTags(
-        _first(inner, RegExp(r'<p class="_bookDesc[^"]*"[^>]*>(.*?)</p>', dotAll: true)),
+        _first(inner,
+            RegExp(r'<p class="_bookDesc[^"]*"[^>]*>(.*?)</p>', dotAll: true)),
       );
       final heat = _stripTags(
         _first(inner, RegExp(r'_bookTitleR[^"]*"[^>]*>([^<]+)<')),
@@ -178,7 +186,8 @@ class MarketService {
 
       final author = _stripTags(_first(
         block,
-        RegExp(r'<a href="https://www\.qimao\.com/zuozhe/[^"]*"[^>]*>([^<]+)</a>'),
+        RegExp(
+            r'<a href="https://www\.qimao\.com/zuozhe/[^"]*"[^>]*>([^<]+)</a>'),
       ));
       final cats = [
         for (final c in RegExp(
@@ -216,6 +225,210 @@ class MarketService {
     return books;
   }
 
+  // ------------------------------------------------------------ 17K
+  //
+  // top100 页面是一张表：排名 / 类别 / 作品 / 最新章节 / 更新时间 / 作者 / 状态 / 榜单数值。
+  // 同一个页面里有周/月/总多张表，按书籍 id 去重取第一张表的顺序。
+  List<MarketBook> _parse17k(String html) {
+    final books = <MarketBook>[];
+    final seen = <String>{};
+    final rows = RegExp(r'<tr[^>]*>(.*?)</tr>', dotAll: true).allMatches(html);
+
+    for (final row in rows) {
+      final block = row.group(1) ?? '';
+      final rankText = _first(block, RegExp(r'<td[^>]*>\s*(\d+)\s*</td>'));
+      final link = RegExp(
+        r'<a class="red" href="([^"]*17k\.com/book/(\d+)[^"]*)"[^>]*title="([^"]*)"',
+      ).firstMatch(block);
+      if (link == null) continue;
+      final id = link.group(2) ?? '';
+      if (id.isEmpty || !seen.add(id)) continue;
+
+      final title = _unescape(link.group(3) ?? '').trim();
+      if (title.isEmpty) continue;
+      final rawUrl = link.group(1) ?? '';
+      final url = rawUrl.startsWith('//') ? 'https:$rawUrl' : rawUrl;
+      final category = _stripTags(
+        _first(block, RegExp(r'<td width="60">(.*?)</td>', dotAll: true)),
+      ).replaceAll(RegExp(r'^\[|\]$'), '');
+      final author = _stripTags(
+        _first(block,
+            RegExp(r'<a href="//user\.17k\.com/[^"]*"[^>]*>([^<]+)</a>')),
+      );
+      final status = _first(block, RegExp(r'<td width="30">(连载|完结)</td>'));
+      final numericCells =
+          RegExp(r'<td[^>]*>\s*(\d+)\s*</td>').allMatches(block);
+      final heat =
+          numericCells.isEmpty ? '' : (numericCells.last.group(1) ?? '');
+
+      books.add(MarketBook(
+        rank: int.tryParse(rankText) ?? books.length + 1,
+        title: title,
+        author: author,
+        category: category,
+        status: status,
+        heat: heat.isEmpty ? '' : '$heat 点击',
+        url: url,
+      ));
+      if (books.length >= 60) break;
+    }
+    return books;
+  }
+
+  // ------------------------------------------------------------ 塔读
+  List<MarketBook> _parseTadu(String html) {
+    final books = <MarketBook>[];
+    final titleRe = RegExp(
+      r'<div class="bookname">\s*<a href="(/book/\d+)"[^>]*>(.*?)</a>',
+      dotAll: true,
+    );
+    final matches = titleRe.allMatches(html).toList();
+
+    for (var i = 0; i < matches.length; i++) {
+      final match = matches[i];
+      final inner = match.group(2) ?? '';
+      final title = _stripTags(
+        _first(inner, RegExp(r'<span class="bookname_name">([^<]+)</span>')),
+      );
+      if (title.isEmpty) continue;
+
+      final start = match.end;
+      final end = i + 1 < matches.length
+          ? matches[i + 1].start
+          : math.min(html.length, start + 2500);
+      final block = i + 1 < matches.length
+          ? html.substring(start, end)
+          : html.substring(start, end);
+      final nick = _stripTags(
+        _first(
+            block, RegExp(r'<div class="booknick">(.*?)</div>', dotAll: true)),
+      );
+      final parts = nick
+          .split('·')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final no = _first(
+        inner,
+        RegExp(r'bookname_number[^>]*>\s*NO\.(\d+)', dotAll: true),
+      );
+
+      books.add(MarketBook(
+        rank: int.tryParse(no) ?? books.length + 1,
+        title: title,
+        author: parts.isNotEmpty ? parts[0] : '',
+        category: parts.length > 1 ? parts[1] : '',
+        words: parts.length > 2 ? parts[2] : '',
+        heat: parts.length > 3 ? parts[3] : '',
+        url: 'https://www.tadu.com${match.group(1)}',
+      ));
+    }
+    return books;
+  }
+
+  // ------------------------------------------------------------ 搜索
+  /// 跨平台检索：同时抓取 [MarketCatalog.searchRanks]，叠加本地缓存里的书。
+  ///
+  /// 单个平台失败不影响其他平台，失败原因会放进对应分组，
+  /// 不会用「没有结果」掩盖网络问题。
+  Future<MarketSearchResult> search(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) {
+      return MarketSearchResult(query: query, groups: const [], rankCount: 0);
+    }
+    final key = q.toLowerCase();
+    final groups = <String, _SearchGroupBuilder>{};
+    final cached = await cachedSnapshots();
+
+    for (final snapshot in cached) {
+      final rank = MarketCatalog.rankById(snapshot.rankId);
+      if (rank == null) continue;
+      final platform = MarketCatalog.platformById(rank.platformId);
+      if (platform == null) continue;
+      final builder =
+          groups.putIfAbsent(platform.id, () => _SearchGroupBuilder(platform));
+      for (final book in snapshot.books) {
+        if (_matches(book, key)) builder.add(book, fromCache: true);
+      }
+    }
+
+    final ranks = MarketCatalog.searchRanks;
+    final failures = <String, String>{};
+
+    await Future.wait([
+      for (final rank in ranks)
+        () async {
+          final platform = MarketCatalog.platformById(rank.platformId);
+          if (platform == null) return;
+          try {
+            final snapshot =
+                await fetch(rank, timeout: const Duration(seconds: 14));
+            final builder = groups.putIfAbsent(
+              platform.id,
+              () => _SearchGroupBuilder(platform),
+            );
+            for (final book in snapshot.books) {
+              if (_matches(book, key)) builder.add(book, fromCache: false);
+            }
+          } on MarketException catch (e) {
+            failures[platform.id] = failures[platform.id] ?? e.message;
+          } catch (e) {
+            failures[platform.id] = failures[platform.id] ?? '抓取失败：$e';
+          }
+        }(),
+    ]);
+
+    for (final entry in failures.entries) {
+      final builder = groups[entry.key];
+      if (builder != null && builder.books.isNotEmpty) continue;
+      final platform = MarketCatalog.platformById(entry.key);
+      if (platform == null) continue;
+      groups[entry.key] = builder ?? _SearchGroupBuilder(platform);
+      groups[entry.key]!.error = entry.value;
+    }
+
+    final ordered = <MarketSearchGroup>[];
+    for (final platform in MarketCatalog.platforms) {
+      final builder = groups[platform.id];
+      if (builder == null) continue;
+      if (builder.books.isEmpty && builder.error == null) continue;
+      ordered.add(builder.build());
+    }
+
+    return MarketSearchResult(
+      query: q,
+      groups: ordered,
+      rankCount: ranks.length,
+    );
+  }
+
+  /// 读取全部榜单缓存，搜索时先把用户看过的书也纳进来。
+  Future<List<MarketSnapshot>> cachedSnapshots() async {
+    final prefs = await SharedPreferences.getInstance();
+    final out = <MarketSnapshot>[];
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(_cachePrefix)) continue;
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final map = jsonDecode(raw);
+        if (map is! Map) continue;
+        final snapshot = MarketSnapshot.fromMap(map.cast<String, dynamic>());
+        if (snapshot.books.isNotEmpty) out.add(snapshot);
+      } catch (_) {
+        // 单条缓存坏了不影响搜索。
+      }
+    }
+    return out;
+  }
+
+  static bool _matches(MarketBook book, String key) =>
+      book.title.toLowerCase().contains(key) ||
+      book.author.toLowerCase().contains(key) ||
+      book.category.toLowerCase().contains(key) ||
+      book.subCategory.toLowerCase().contains(key) ||
+      book.intro.toLowerCase().contains(key);
+
   // ------------------------------------------------------------ 小工具
   static String _first(String text, RegExp pattern) {
     final match = pattern.firstMatch(text);
@@ -243,4 +456,28 @@ class MarketService {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&amp;', '&');
+}
+
+class _SearchGroupBuilder {
+  _SearchGroupBuilder(this.platform);
+
+  final MarketPlatform platform;
+  final List<MarketBook> books = [];
+  final Set<String> _titles = {};
+  bool fromCache = false;
+  String? error;
+
+  void add(MarketBook book, {required bool fromCache}) {
+    if (!_titles.add('${book.title}|${book.author}')) return;
+    books.add(book);
+    if (fromCache) this.fromCache = true;
+  }
+
+  MarketSearchGroup build() => MarketSearchGroup(
+        platformId: platform.id,
+        platformName: platform.name,
+        books: books,
+        error: error,
+        fromCache: fromCache,
+      );
 }

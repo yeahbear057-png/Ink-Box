@@ -6,10 +6,13 @@ import '../../core/theme.dart';
 import '../../data/models/book.dart';
 import '../../data/models/writing_stats.dart';
 import '../../providers/app_providers.dart';
+import '../common/page_header.dart';
 import '../editor/editor_screen.dart';
 import 'new_book_dialog.dart';
 
-/// 书籍库（方案 A · 宣纸书阁）：宋体标题、朱砂书脊、细线分隔、统计条。
+/// 作品：作者自己的书（方案 A · 宣纸书阁）。
+///
+/// 与「书架」分开——书架是读者视角的收藏，作品是作者写作与 AI 协作的入口。
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -18,15 +21,6 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  final _searchController = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
   void _refresh() {
     ref.invalidate(booksProvider);
     ref.invalidate(writingStatsProvider);
@@ -67,12 +61,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除书籍'),
+        title: const Text('删除作品'),
         content: Text('确定删除《${book.title}》？该书籍的章节、大纲与设定将一并删除，此操作不可恢复。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: MoxiapTheme.cinnabarDeep),
+            style: FilledButton.styleFrom(
+                backgroundColor: MoxiapTheme.cinnabarDeep),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('删 除'),
           ),
@@ -87,18 +84,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final booksAsync = ref.watch(booksProvider);
-    final stats = ref.watch(writingStatsProvider).valueOrNull ?? WritingStats.empty;
-    final bookStats = ref.watch(bookStatsProvider).valueOrNull ?? const <String, BookStat>{};
+    final stats =
+        ref.watch(writingStatsProvider).valueOrNull ?? WritingStats.empty;
+    final bookStats =
+        ref.watch(bookStatsProvider).valueOrNull ?? const <String, BookStat>{};
     final books = booksAsync.valueOrNull ?? const <Book>[];
-
-    final query = _query;
-    final visible = books.where((b) {
-      if (query.isEmpty) return true;
-      return b.title.toLowerCase().contains(query) ||
-          b.genre.toLowerCase().contains(query) ||
-          b.tags.any((t) => t.toLowerCase().contains(query)) ||
-          b.description.toLowerCase().contains(query);
-    }).toList();
 
     return Scaffold(
       backgroundColor: MoxiapTheme.paper,
@@ -109,15 +99,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
-                child: _Header(
-                  wide: wide,
-                  hPad: hPad,
-                  bookCount: books.length,
-                  totalWords: stats.totalWords,
-                  searchController: _searchController,
-                  onQuery: (v) => setState(() => _query = v.trim().toLowerCase()),
-                  onNew: _createBook,
-                  onRefresh: _refresh,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, wide ? 40 : 22, hPad, 0),
+                  child: PageHeader(
+                    wide: wide,
+                    title: '作品',
+                    subtitle:
+                        '${books.length} 部作品 · 累计 ${_formatCount(stats.totalWords)} 字',
+                    actions: [
+                      OutlinedButton(
+                          onPressed: _createBook, child: const Text('＋ 新建作品')),
+                      IconButton(
+                        onPressed: _refresh,
+                        tooltip: '刷新',
+                        icon: const Icon(
+                          Icons.refresh,
+                          size: 18,
+                          color: MoxiapTheme.inkFaint,
+                        ),
+                        splashRadius: 18,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               SliverToBoxAdapter(
@@ -136,17 +139,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                   ),
                 )
-              else if (visible.isEmpty)
+              else if (books.isEmpty)
                 SliverToBoxAdapter(
-                  child: _EmptyShelf(
-                    hPad: hPad,
-                    searching: query.isNotEmpty,
-                    onNew: _createBook,
-                    onClear: () {
-                      _searchController.clear();
-                      setState(() => _query = '');
-                    },
-                  ),
+                  child: _EmptyShelf(hPad: hPad, onNew: _createBook),
                 )
               else
                 SliverPadding(
@@ -154,7 +149,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
-                        final book = visible[index];
+                        final book = books[index];
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 14),
                           child: _BookRow(
@@ -166,7 +161,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                         );
                       },
-                      childCount: visible.length,
+                      childCount: books.length,
                     ),
                   ),
                 ),
@@ -179,125 +174,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 }
 
-// ------------------------------------------------------------------ 顶部
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.wide,
-    required this.hPad,
-    required this.bookCount,
-    required this.totalWords,
-    required this.searchController,
-    required this.onQuery,
-    required this.onNew,
-    required this.onRefresh,
-  });
-
-  final bool wide;
-  final double hPad;
-  final int bookCount;
-  final int totalWords;
-  final TextEditingController searchController;
-  final ValueChanged<String> onQuery;
-  final VoidCallback onNew;
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '书籍库',
-          style: MoxiapTheme.serif(size: wide ? 34 : 27, letterSpacing: wide ? 10 : 6),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '$bookCount 部 作 品 · 累 计 $totalWords 字',
-          style: MoxiapTheme.caption(size: 11.5, spacing: 1.4, color: MoxiapTheme.inkFaint),
-        ),
-      ],
-    );
-
-    final search = _UnderlineSearch(controller: searchController, onChanged: onQuery);
-    final newButton = OutlinedButton(onPressed: onNew, child: const Text('＋ 新建书籍'));
-    final refresh = IconButton(
-      onPressed: onRefresh,
-      tooltip: '刷新',
-      icon: const Icon(Icons.refresh, size: 18, color: MoxiapTheme.inkFaint),
-      splashRadius: 18,
-    );
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, wide ? 40 : 22, hPad, 0),
-      child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                title,
-                const Spacer(),
-                SizedBox(width: 260, child: search),
-                const SizedBox(width: 22),
-                newButton,
-                const SizedBox(width: 6),
-                refresh,
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                title,
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(child: search),
-                    const SizedBox(width: 12),
-                    newButton,
-                    refresh,
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
-}
-
-/// 下划线式搜索框：去掉填充色与圆角，只留一条发丝线。
-class _UnderlineSearch extends StatelessWidget {
-  const _UnderlineSearch({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    const line = UnderlineInputBorder(borderSide: BorderSide(color: MoxiapTheme.paperLine));
-    const focused = UnderlineInputBorder(borderSide: BorderSide(color: MoxiapTheme.cinnabar));
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      cursorColor: MoxiapTheme.cinnabar,
-      cursorWidth: 1.2,
-      style: const TextStyle(fontSize: 12.5, color: MoxiapTheme.ink, letterSpacing: .6),
-      decoration: const InputDecoration(
-        isDense: true,
-        filled: false,
-        hintText: '搜索书名、类型、简介',
-        hintStyle: TextStyle(fontSize: 12.5, color: MoxiapTheme.inkFaint, letterSpacing: .6),
-        prefixIcon: Icon(Icons.search, size: 16, color: MoxiapTheme.inkFaint),
-        prefixIconConstraints: BoxConstraints(minWidth: 24, minHeight: 24),
-        contentPadding: EdgeInsets.only(bottom: 9),
-        border: line,
-        enabledBorder: line,
-        focusedBorder: focused,
-      ),
-    );
-  }
-}
-
 // ------------------------------------------------------------------ 统计条
 class _StatsStrip extends StatelessWidget {
-  const _StatsStrip({required this.stats, required this.wide, required this.hPad});
+  const _StatsStrip(
+      {required this.stats, required this.wide, required this.hPad});
 
   final WritingStats stats;
   final bool wide;
@@ -405,7 +285,8 @@ class _StatTile extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   unit,
-                  style: const TextStyle(fontSize: 11, color: MoxiapTheme.inkMuted),
+                  style: const TextStyle(
+                      fontSize: 11, color: MoxiapTheme.inkMuted),
                 ),
               ),
             ],
@@ -481,7 +362,8 @@ class _BookRow extends StatelessWidget {
         onTap: onTap,
         hoverColor: MoxiapTheme.paperCardSoft,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: wide ? 20 : 14, vertical: wide ? 18 : 14),
+          padding: EdgeInsets.symmetric(
+              horizontal: wide ? 20 : 14, vertical: wide ? 18 : 14),
           child: Row(
             children: [
               Container(
@@ -535,17 +417,18 @@ class _BookRow extends StatelessWidget {
                         children: <Widget>[
                           ...book.tags.take(4).map(
                                 (t) => Container(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
-                                    border: Border.all(color: MoxiapTheme.paperLine),
+                                    border: Border.all(
+                                        color: MoxiapTheme.paperLine),
                                     borderRadius: BorderRadius.circular(2),
                                     color: MoxiapTheme.paperCardSoft,
                                   ),
                                   child: Text(
                                     t,
                                     style: const TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 11,
                                       color: MoxiapTheme.inkMuted,
                                       letterSpacing: .4,
                                     ),
@@ -558,7 +441,7 @@ class _BookRow extends StatelessWidget {
                               child: Text(
                                 '+${book.tags.length - 4}',
                                 style: const TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 11,
                                   color: MoxiapTheme.inkFaint,
                                 ),
                               ),
@@ -589,13 +472,17 @@ class _BookRow extends StatelessWidget {
                 children: [
                   Text(
                     '$words 字',
-                    style: const TextStyle(fontSize: 13, color: MoxiapTheme.inkSoft),
+                    style: const TextStyle(
+                        fontSize: 13, color: MoxiapTheme.inkSoft),
                   ),
                   if (wide) ...[
                     const SizedBox(height: 6),
                     Text(
-                      chapters == 0 ? '未开始' : '$chapters 章 · ${_statusText(book.status)}',
-                      style: MoxiapTheme.caption(size: 11, spacing: .6, color: MoxiapTheme.inkFaint),
+                      chapters == 0
+                          ? '未开始'
+                          : '$chapters 章 · ${_statusText(book.status)}',
+                      style: MoxiapTheme.caption(
+                          size: 11, spacing: .6, color: MoxiapTheme.inkFaint),
                     ),
                   ],
                 ],
@@ -604,12 +491,13 @@ class _BookRow extends StatelessWidget {
               PopupMenuButton<String>(
                 tooltip: '更多',
                 splashRadius: 18,
-                icon: const Icon(Icons.more_vert, size: 18, color: MoxiapTheme.inkFaint),
+                icon: const Icon(Icons.more_vert,
+                    size: 18, color: MoxiapTheme.inkFaint),
                 onSelected: (v) {
                   if (v == 'delete') onDelete();
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'delete', child: Text('删除书籍')),
+                  PopupMenuItem(value: 'delete', child: Text('删除作品')),
                 ],
               ),
             ],
@@ -628,17 +516,10 @@ class _BookRow extends StatelessWidget {
 
 // ------------------------------------------------------------------ 空状态
 class _EmptyShelf extends StatelessWidget {
-  const _EmptyShelf({
-    required this.hPad,
-    required this.searching,
-    required this.onNew,
-    required this.onClear,
-  });
+  const _EmptyShelf({required this.hPad, required this.onNew});
 
   final double hPad;
-  final bool searching;
   final VoidCallback onNew;
-  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -647,12 +528,14 @@ class _EmptyShelf extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 46),
         decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: MoxiapTheme.paperLine, style: BorderStyle.solid)),
+          border: Border(
+              top: BorderSide(
+                  color: MoxiapTheme.paperLine, style: BorderStyle.solid)),
         ),
         child: Column(
           children: [
             Text(
-              searching ? '未 寻 得 此 卷' : '架 上 尚 空 ， 落 笔 成 书',
+              '尚 无 作 品 ， 落 笔 成 书',
               textAlign: TextAlign.center,
               style: MoxiapTheme.serif(
                 size: 15,
@@ -662,14 +545,13 @@ class _EmptyShelf extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              searching ? '换个书名或类型再试' : '新建一本，或从大纲开始搭建世界',
-              style: MoxiapTheme.caption(size: 11.5, color: MoxiapTheme.inkFaint),
+              '新建一本，或从大纲开始搭建世界；想看书可以去「书架」',
+              textAlign: TextAlign.center,
+              style:
+                  MoxiapTheme.caption(size: 11.5, color: MoxiapTheme.inkFaint),
             ),
             const SizedBox(height: 24),
-            if (searching)
-              TextButton(onPressed: onClear, child: const Text('清 空 搜 索'))
-            else
-              OutlinedButton(onPressed: onNew, child: const Text('＋ 新建书籍')),
+            OutlinedButton(onPressed: onNew, child: const Text('＋ 新建作品')),
           ],
         ),
       ),

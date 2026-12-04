@@ -8,20 +8,27 @@ import '../../data/models/deconstruction_source.dart';
 import '../../domain/deconstruct/deconstruction_models.dart';
 import '../../domain/deconstruct/deconstruction_options.dart';
 import '../../domain/deconstruct/deconstruction_planner.dart';
+import '../../domain/deconstruct/deconstruction_toc.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/deconstruction_controller.dart';
 import '../../services/text_extract.dart';
+import '../common/page_header.dart';
 import 'deconstruction_exporter.dart';
 
 /// 拆书：导入全文 → AI 拆解人物/主线/暗线/时间线/设定/大纲 → 导出通用格式。
 class DeconstructionScreen extends ConsumerStatefulWidget {
-  const DeconstructionScreen({super.key, this.initialResult});
+  const DeconstructionScreen(
+      {super.key, this.initialResult, this.initialSource});
 
   /// 直接打开一份已有拆解结果（用于测试与后续的「从档案打开」）。
   final DeconstructionResult? initialResult;
 
+  /// 带着一本书进来（例如从书架点「拆解」），落地即弹出拆分设置。
+  final ExtractedText? initialSource;
+
   @override
-  ConsumerState<DeconstructionScreen> createState() => _DeconstructionScreenState();
+  ConsumerState<DeconstructionScreen> createState() =>
+      _DeconstructionScreenState();
 }
 
 class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
@@ -31,10 +38,16 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   void initState() {
     super.initState();
     final initial = widget.initialResult;
+    final source = widget.initialSource;
     if (initial != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ref.read(deconstructionControllerProvider.notifier).open(initial);
+      });
+    } else if (source != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _confirmAndAnalyze(source);
       });
     }
   }
@@ -63,7 +76,8 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
       if (file.path != null) {
         extracted = await TextExtractor.fromPath(file.path!, name: file.name);
       } else {
-        extracted = TextExtractor.fromBytes(await file.readAsBytes(), file.name);
+        extracted =
+            TextExtractor.fromBytes(await file.readAsBytes(), file.name);
       }
     } catch (e) {
       _snack('读取文件失败：$e');
@@ -115,7 +129,9 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('开始拆解'),
@@ -195,7 +211,8 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   void _copyMarkdown() {
     final r = ref.read(deconstructionControllerProvider).result;
     if (r == null) return;
-    Clipboard.setData(ClipboardData(text: DeconstructionExporter.buildMarkdown(r)));
+    Clipboard.setData(
+        ClipboardData(text: DeconstructionExporter.buildMarkdown(r)));
     _snack('拆解报告（Markdown）已复制');
   }
 
@@ -203,7 +220,8 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, maxLines: long ? 3 : 2, overflow: TextOverflow.ellipsis),
+        content: Text(message,
+            maxLines: long ? 3 : 2, overflow: TextOverflow.ellipsis),
         duration: Duration(seconds: long ? 6 : 3),
       ),
     );
@@ -212,7 +230,8 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   @override
   Widget build(BuildContext context) {
     final task = ref.watch(deconstructionControllerProvider);
-    final history = ref.watch(deconstructionHistoryProvider).valueOrNull ?? const [];
+    final history =
+        ref.watch(deconstructionHistoryProvider).valueOrNull ?? const [];
     final busy = task.running;
     final result = task.result;
     final error = task.error;
@@ -228,17 +247,42 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Header(
+                PageHeader(
                   wide: wide,
-                  onImport: busy ? null : _importFile,
-                  onPaste: busy ? null : _pasteText,
-                  onReset: result == null ? null : _controller.clearResult,
+                  title: '拆书',
+                  subtitle: '导入全文 · 自动识别目录 · AI 拆解人物 / 主线 / 暗线 / 时间线',
+                  leading: Navigator.of(context).canPop()
+                      ? IconButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          tooltip: '返回',
+                          icon: const Icon(Icons.arrow_back, size: 18),
+                          splashRadius: 18,
+                        )
+                      : null,
+                  actions: [
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : _pasteText,
+                      icon: const Icon(Icons.content_paste, size: 17),
+                      label: const Text('粘贴文本'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: busy ? null : _importFile,
+                      icon: const Icon(Icons.file_upload_outlined, size: 17),
+                      label: const Text('导入文件'),
+                    ),
+                    if (result != null)
+                      TextButton(
+                        onPressed: _controller.clearResult,
+                        child: const Text('重新拆解'),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 26),
                 if (busy)
                   _ProgressCard(
                     status: task.status,
                     progress: task.progress,
+                    scope: task.options.selectionLabel,
                     onCancel: _controller.cancel,
                   ),
                 if (!busy && error != null)
@@ -257,13 +301,24 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
                   _SectionTabs(
                     index: _tab,
                     onChanged: (i) => setState(() => _tab = i),
-                    labels: const ['概览', '人物', '主线', '暗线', '时间线', '设定', '大纲', '伏笔', '风险'],
+                    labels: const [
+                      '概览',
+                      '人物',
+                      '主线',
+                      '暗线',
+                      '时间线',
+                      '设定',
+                      '大纲',
+                      '伏笔',
+                      '风险'
+                    ],
                   ),
                   const SizedBox(height: 18),
                   _ResultBody(result: result, tab: _tab),
                 ],
                 if (!busy && result == null) ...[
-                  _IntroCard(wide: wide, onImport: _importFile, onPaste: _pasteText),
+                  _IntroCard(
+                      wide: wide, onImport: _importFile, onPaste: _pasteText),
                   if (history.isNotEmpty) ...[
                     const SizedBox(height: 30),
                     _HistoryList(
@@ -283,9 +338,10 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
 }
 
 // ------------------------------------------------------------------ 开始拆解
-/// 开始前的拆分设置：自动 / 自定义段数 / 按卷。
+/// 开始前的拆分设置：目录勾选 + 自动 / 自定义段数 / 按卷。
 ///
-/// 大文件不再只取头尾——全文会沿段落边界连续切成 ≤3600 字的块，
+/// 导进来先识别目录（卷 → 章），用户可以在目录里挑要分析的章节；
+/// 大文件不再只取头尾——选中的正文会沿段落边界连续切成 ≤3600 字的块，
 /// 段数给足就能逐段分析；段数不够时界面会明确写出「只覆盖多少」。
 class _StartDeconstructDialog extends StatefulWidget {
   const _StartDeconstructDialog({required this.source});
@@ -293,22 +349,57 @@ class _StartDeconstructDialog extends StatefulWidget {
   final ExtractedText source;
 
   @override
-  State<_StartDeconstructDialog> createState() => _StartDeconstructDialogState();
+  State<_StartDeconstructDialog> createState() =>
+      _StartDeconstructDialogState();
+}
+
+/// 目录列表里的一行：卷头或章节。
+class _TocRow {
+  final TocVolume? volume;
+  final TocChapter? chapter;
+  const _TocRow.volume(this.volume) : chapter = null;
+  const _TocRow.chapter(this.chapter) : volume = null;
 }
 
 class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
   static const DeconstructPlanner _planner = DeconstructPlanner();
+  static const TocDetector _detector = TocDetector();
 
-  late final PlanSummary _summary;
+  late final DeconstructToc _toc;
+  late final List<_TocRow> _rows;
+  late Set<int> _selected;
   DeconstructSplitMode _mode = DeconstructSplitMode.auto;
   int _chunks = 12;
+  bool _showAllChapters = false;
 
   @override
   void initState() {
     super.initState();
-    _summary = _planner.summarize(widget.source.text);
+    _toc = _detector.detect(widget.source.text);
+    _selected = {for (final c in _toc.chapters) c.index};
+    _rows = _buildRows();
     _chunks = _initialChunks(_summary);
   }
+
+  List<_TocRow> _buildRows() {
+    final rows = <_TocRow>[];
+    for (final volume in _toc.volumes) {
+      if (volume.title.isNotEmpty) rows.add(_TocRow.volume(volume));
+      for (var i = volume.first;
+          i <= volume.last && i < _toc.chapters.length;
+          i++) {
+        rows.add(_TocRow.chapter(_toc.chapters[i]));
+      }
+    }
+    return rows;
+  }
+
+  /// 全选时传 null，让「全书」语义保持干净（也避免存一份巨大的下标表）。
+  Set<int>? get _selectionForPlan =>
+      _selected.length == _toc.chapters.length ? null : _selected;
+
+  PlanSummary get _summary =>
+      _planner.summarizeToc(_toc, selected: _selectionForPlan);
 
   static int _initialChunks(PlanSummary summary) {
     if (summary.suggestedChunks <= 12) return 12;
@@ -321,32 +412,82 @@ class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
   int get _target => switch (_mode) {
         DeconstructSplitMode.auto =>
           _summary.blocks.clamp(1, DeconstructPlanner.autoChunks),
-        _ => _chunks.clamp(DeconstructOptions.minChunks, DeconstructOptions.maxChunks),
+        _ => _chunks.clamp(
+            DeconstructOptions.minChunks, DeconstructOptions.maxChunks),
       };
+
+  bool get _allSelected => _selected.length == _toc.chapters.length;
+
+  bool _volumeSelected(TocVolume volume) {
+    for (var i = volume.first;
+        i <= volume.last && i < _toc.chapters.length;
+        i++) {
+      if (!_selected.contains(i)) return false;
+    }
+    return true;
+  }
+
+  void _toggleChapter(int index) {
+    setState(() {
+      if (!_selected.remove(index)) _selected.add(index);
+    });
+  }
+
+  void _toggleVolume(TocVolume volume) {
+    final all = _volumeSelected(volume);
+    setState(() {
+      for (var i = volume.first;
+          i <= volume.last && i < _toc.chapters.length;
+          i++) {
+        if (all) {
+          _selected.remove(i);
+        } else {
+          _selected.add(i);
+        }
+      }
+    });
+  }
+
+  void _selectAll(bool all) {
+    setState(() {
+      _selected = all ? {for (final c in _toc.chapters) c.index} : <int>{};
+    });
+  }
+
+  void _selectFirst(int count) {
+    setState(() {
+      _selected = {
+        for (final c in _toc.chapters.take(count)) c.index,
+        ..._selected,
+      };
+    });
+  }
 
   String get _hint {
     final blocks = _summary.blocks;
     final target = _target;
+    final scope = _allSelected ? '' : '在已选的 ${_selected.length} 章里，';
+    final body = _allSelected ? '全文' : '所选 ${_selected.length} 章';
     switch (_mode) {
       case DeconstructSplitMode.auto:
-        return '按章节均匀抽样，最多 ${DeconstructPlanner.autoChunks} 段；'
-            '适合先快速摸清全书结构。原文越长，抽到的比例越低。';
+        return '$scope按章节均匀抽样，最多 ${DeconstructPlanner.autoChunks} 段；'
+            '适合先快速摸清结构。原文越长，抽到的比例越低。';
       case DeconstructSplitMode.byVolume:
         if (_summary.volumes <= 1) {
-          return '没有识别到「第X卷 / 第X部 / 上卷」这类卷标题，'
+          return '$scope没有识别到「第X卷 / 第X部 / 上卷」这类卷标题，'
               '会退化为按段数均匀抽取。';
         }
-        return '识别到 ${_summary.volumes} 卷，段数按各卷字数分配、每卷至少 1 段，'
+        return '$scope识别到 ${_summary.volumes} 卷，段数按各卷字数分配、每卷至少 1 段，'
             '保证每一卷都被分析到。';
       case DeconstructSplitMode.byCount:
         if (blocks > target) {
-          return '全文按 ${DeconstructPlanner.blockSize} 字连续切成 $blocks 段，'
+          return '$body按 ${DeconstructPlanner.blockSize} 字连续切成 $blocks 段，'
               '当前取 $target 段（约 ${_amount(target * DeconstructPlanner.blockSize)}，'
-              '占全文 ${(target / blocks * 100).round()}%）。'
-              '把段数调到 $blocks 即可逐段覆盖全文。';
+              '占所选内容 ${(target / blocks * 100).round()}%）。'
+              '把段数调到 $blocks 即可逐段覆盖。';
         }
-        return '全文按 ${DeconstructPlanner.blockSize} 字连续切成 $blocks 段，本次全部覆盖，'
-            '每一段都会单独提炼。';
+        return '$body按 ${DeconstructPlanner.blockSize} 字连续切成 $blocks 段，'
+            '本次全部覆盖，每一段都会单独提炼。';
     }
   }
 
@@ -358,8 +499,10 @@ class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
-    final dialogWidth = width < 600 ? width * .86 : 560.0;
+    final dialogWidth = width < 600 ? width * .86 : 580.0;
     final blocks = _summary.blocks;
+    final showToc = _toc.detected && _toc.chapters.length > 1;
+    final visibleRows = _showAllChapters ? _rows : _rows.take(80).toList();
 
     return AlertDialog(
       title: const Text('开始拆解'),
@@ -376,16 +519,210 @@ class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  _FactChip('全文 ${_amount(_summary.chars)}'),
-                  _FactChip('${_summary.chapters} 章'),
-                  if (_summary.volumes > 1) _FactChip('${_summary.volumes} 卷'),
+                  _FactChip('全文 ${_amount(_toc.chars)}'),
+                  _FactChip('${_toc.chapters.length} 章'),
+                  if (_toc.volumes.where((v) => v.title.isNotEmpty).isNotEmpty)
+                    _FactChip(
+                        '${_toc.volumes.where((v) => v.title.isNotEmpty).length} 卷'),
                   _FactChip('可切 $blocks 段'),
                 ],
               ),
+              if (showToc) ...[
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Text(
+                      '目录',
+                      style: MoxiapTheme.caption(
+                        size: 11.5,
+                        spacing: 1.2,
+                        color: MoxiapTheme.inkFaint,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '已选 ${_selected.length} / ${_toc.chapters.length} 章 · '
+                        '${_amount(_summary.chars)}',
+                        style: MoxiapTheme.caption(
+                          size: 11,
+                          spacing: .3,
+                          color: MoxiapTheme.inkMuted,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 2,
+                  children: [
+                    _MiniAction(
+                      label: '全选',
+                      active: _allSelected,
+                      onTap: () => _selectAll(true),
+                    ),
+                    _MiniAction(
+                      label: '全不选',
+                      active: _selected.isEmpty,
+                      onTap: () => _selectAll(false),
+                    ),
+                    _MiniAction(label: '前 10 章', onTap: () => _selectFirst(10)),
+                    _MiniAction(label: '前 30 章', onTap: () => _selectFirst(30)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  height: _showAllChapters ? 260 : 188,
+                  decoration: BoxDecoration(
+                    color: MoxiapTheme.paperCardSoft,
+                    border: Border.all(color: MoxiapTheme.paperLine),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: visibleRows.length,
+                    itemBuilder: (context, i) {
+                      final row = visibleRows[i];
+                      final volume = row.volume;
+                      if (volume != null) {
+                        final all = _volumeSelected(volume);
+                        return InkWell(
+                          onTap: () => _toggleVolume(volume),
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(8, 7, 10, 6),
+                            color: MoxiapTheme.paperLineSoft
+                                .withValues(alpha: .55),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  all
+                                      ? Icons.check_box
+                                      : Icons.check_box_outline_blank,
+                                  size: 15,
+                                  color: all
+                                      ? MoxiapTheme.cinnabar
+                                      : MoxiapTheme.inkFaint,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    volume.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: MoxiapTheme.serif(
+                                        size: 12.5, letterSpacing: .8),
+                                  ),
+                                ),
+                                Text(
+                                  '${volume.count} 章 · ${_amount(volume.chars)}',
+                                  style: MoxiapTheme.caption(
+                                    size: 10,
+                                    spacing: 0,
+                                    color: MoxiapTheme.inkFaint,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+
+                      final chapter = row.chapter!;
+                      final checked = _selected.contains(chapter.index);
+                      return InkWell(
+                        onTap: () => _toggleChapter(chapter.index),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
+                          child: Row(
+                            children: [
+                              Icon(
+                                checked
+                                    ? Icons.check_box
+                                    : Icons.check_box_outline_blank,
+                                size: 15,
+                                color: checked
+                                    ? MoxiapTheme.cinnabar
+                                    : MoxiapTheme.inkFaint,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  chapter.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.5,
+                                    color: checked
+                                        ? MoxiapTheme.ink
+                                        : MoxiapTheme.inkMuted,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${chapter.chars} 字',
+                                style: MoxiapTheme.caption(
+                                  size: 10,
+                                  spacing: 0,
+                                  color: MoxiapTheme.inkFaint,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (_rows.length > 80)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () =>
+                          setState(() => _showAllChapters = !_showAllChapters),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 30),
+                      ),
+                      child: Text(
+                        _showAllChapters
+                            ? '收起（仅显示前 80 行）'
+                            : '展开全部 ${_rows.length} 行',
+                      ),
+                    ),
+                  ),
+                if (_selected.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '还没有选择章节：请至少勾选一章，或点「全选」。',
+                      style: MoxiapTheme.caption(
+                        size: 11,
+                        spacing: .2,
+                        color: MoxiapTheme.cinnabarDeep,
+                      ),
+                    ),
+                  ),
+              ] else if (_toc.chapters.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '没有识别到稳定的章节标题，将按字数自动切块分析；'
+                  '若原文里有「第X章 / 第X卷」，请确认标题单独成行。',
+                  style: MoxiapTheme.caption(
+                    size: 11,
+                    spacing: .2,
+                    color: MoxiapTheme.inkMuted,
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               Text(
                 '拆分方式',
-                style: MoxiapTheme.caption(size: 11.5, spacing: 1.2, color: MoxiapTheme.inkFaint),
+                style: MoxiapTheme.caption(
+                    size: 11.5, spacing: 1.2, color: MoxiapTheme.inkFaint),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -480,16 +817,47 @@ class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
           child: const Text('取消'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            DeconstructOptions(
-              mode: _mode,
-              chunks: _mode == DeconstructSplitMode.auto ? 12 : _chunks,
-            ),
-          ),
+          onPressed: _selected.isEmpty
+              ? null
+              : () => Navigator.pop(
+                    context,
+                    DeconstructOptions(
+                      mode: _mode,
+                      chunks: _mode == DeconstructSplitMode.auto ? 12 : _chunks,
+                      selectedChapters:
+                          _allSelected ? const {} : Set.of(_selected),
+                      selectionLabel: _toc.describeSelection(
+                        _allSelected ? const {} : _selected,
+                      ),
+                    ),
+                  ),
           child: const Text('开始拆解'),
         ),
       ],
+    );
+  }
+}
+
+/// 目录上方的轻量操作：全选 / 全不选 / 前 N 章。
+class _MiniAction extends StatelessWidget {
+  const _MiniAction(
+      {required this.label, this.active = false, required this.onTap});
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(0, 28),
+        foregroundColor: active ? MoxiapTheme.cinnabar : MoxiapTheme.inkMuted,
+        textStyle: const TextStyle(fontSize: 11.5, letterSpacing: .5),
+      ),
+      child: Text(label),
     );
   }
 }
@@ -516,80 +884,18 @@ class _FactChip extends StatelessWidget {
   }
 }
 
-// ------------------------------------------------------------------ 顶部
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.wide,
-    required this.onImport,
-    required this.onPaste,
-    required this.onReset,
-  });
-
-  final bool wide;
-  final VoidCallback? onImport;
-  final VoidCallback? onPaste;
-  final VoidCallback? onReset;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('拆书', style: MoxiapTheme.serif(size: wide ? 34 : 27, letterSpacing: wide ? 10 : 6)),
-        const SizedBox(height: 10),
-        Text(
-          '导 入 全 文 · A I 拆 解 人 物 / 主 线 / 暗 线 / 时 间 线 · 导 出 通 用 大 纲',
-          style: MoxiapTheme.caption(size: 11, spacing: 1.2, color: MoxiapTheme.inkFaint),
-        ),
-      ],
-    );
-
-    final actions = Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      children: [
-        OutlinedButton.icon(
-          onPressed: onPaste,
-          icon: const Icon(Icons.content_paste, size: 17),
-          label: const Text('粘贴文本'),
-        ),
-        FilledButton.icon(
-          onPressed: onImport,
-          icon: const Icon(Icons.file_upload_outlined, size: 17),
-          label: const Text('导入文件'),
-        ),
-        if (onReset != null)
-          TextButton(onPressed: onReset, child: const Text('重新拆解')),
-      ],
-    );
-
-    return wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(child: title),
-              const SizedBox(width: 24),
-              Flexible(child: actions),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [title, const SizedBox(height: 16), actions],
-          );
-  }
-}
-
 // ------------------------------------------------------------------ 进度
 class _ProgressCard extends StatelessWidget {
   const _ProgressCard({
     required this.status,
     required this.progress,
+    this.scope = '全部章节',
     this.onCancel,
   });
 
   final String status;
   final double progress;
+  final String scope;
   final VoidCallback? onCancel;
 
   @override
@@ -612,11 +918,26 @@ class _ProgressCard extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 1.6),
               ),
               const SizedBox(width: 12),
-              Text('正在拆解', style: MoxiapTheme.serif(size: 16, letterSpacing: 3)),
-              const Spacer(),
+              Text('正在拆解',
+                  style: MoxiapTheme.serif(size: 16, letterSpacing: 3)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  scope,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MoxiapTheme.caption(
+                    size: 11,
+                    spacing: .2,
+                    color: MoxiapTheme.inkMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(
                 '${(progress * 100).round()}%',
-                style: MoxiapTheme.caption(size: 11.5, spacing: .6, color: MoxiapTheme.inkMuted),
+                style: MoxiapTheme.caption(
+                    size: 11.5, spacing: .6, color: MoxiapTheme.inkMuted),
               ),
               if (onCancel != null) ...[
                 const SizedBox(width: 8),
@@ -644,12 +965,14 @@ class _ProgressCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             status,
-            style: MoxiapTheme.caption(size: 11.5, spacing: .6, color: MoxiapTheme.inkSoft),
+            style: MoxiapTheme.caption(
+                size: 11.5, spacing: .6, color: MoxiapTheme.inkSoft),
           ),
           const SizedBox(height: 6),
           Text(
             '可以切到其他板块，拆解会继续在后台进行，回来即可看到进度与结果。',
-            style: MoxiapTheme.caption(size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
+            style: MoxiapTheme.caption(
+                size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
           ),
         ],
       ),
@@ -677,16 +1000,22 @@ class _ErrorCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.error_outline, size: 16, color: MoxiapTheme.cinnabar),
+              const Icon(Icons.error_outline,
+                  size: 16, color: MoxiapTheme.cinnabar),
               const SizedBox(width: 8),
               Text(
                 '拆解失败',
-                style: MoxiapTheme.serif(size: 14, color: MoxiapTheme.cinnabarDeep, letterSpacing: 2),
+                style: MoxiapTheme.serif(
+                    size: 14,
+                    color: MoxiapTheme.cinnabarDeep,
+                    letterSpacing: 2),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Text(message, style: const TextStyle(fontSize: 12.5, height: 1.6, color: MoxiapTheme.inkSoft)),
+          Text(message,
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.6, color: MoxiapTheme.inkSoft)),
           if (onRetry != null) ...[
             const SizedBox(height: 12),
             OutlinedButton(onPressed: onRetry, child: const Text('用同一份原文重试')),
@@ -699,7 +1028,8 @@ class _ErrorCard extends StatelessWidget {
 
 // ------------------------------------------------------------------ 空白引导
 class _IntroCard extends StatelessWidget {
-  const _IntroCard({required this.wide, required this.onImport, required this.onPaste});
+  const _IntroCard(
+      {required this.wide, required this.onImport, required this.onPaste});
 
   final bool wide;
   final VoidCallback onImport;
@@ -729,7 +1059,8 @@ class _IntroCard extends StatelessWidget {
           Text(
             '导入一本小说的全文（或粘贴章节），AI 会还原它的人物设计、主线与暗线、'
             '时间线、世界观、分卷节奏与伏笔回收，并可直接导出 Xmind、Markdown、OPML。',
-            style: MoxiapTheme.caption(size: 12, spacing: .4, color: MoxiapTheme.inkMuted)
+            style: MoxiapTheme.caption(
+                    size: 12, spacing: .4, color: MoxiapTheme.inkMuted)
                 .copyWith(height: 1.8),
           ),
           const SizedBox(height: 22),
@@ -748,7 +1079,8 @@ class _IntroCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'PDF 请先用阅读器另存为 TXT；纯图片扫描件需要 OCR，暂不支持。',
-            style: MoxiapTheme.caption(size: 10.5, spacing: .3, color: MoxiapTheme.inkFaint),
+            style: MoxiapTheme.caption(
+                size: 10.5, spacing: .3, color: MoxiapTheme.inkFaint),
           ),
           const SizedBox(height: 22),
           Wrap(
@@ -772,7 +1104,8 @@ class _IntroCard extends StatelessWidget {
           const SizedBox(height: 18),
           Text(
             '拆 解 产 出',
-            style: MoxiapTheme.caption(size: 10.5, spacing: 2.6, color: MoxiapTheme.inkFaint),
+            style: MoxiapTheme.caption(
+                size: 10.5, spacing: 2.6, color: MoxiapTheme.inkFaint),
           ),
           const SizedBox(height: 12),
           const Wrap(
@@ -811,7 +1144,8 @@ class _FormatChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 10.5, color: MoxiapTheme.inkMuted, letterSpacing: .6),
+        style: const TextStyle(
+            fontSize: 11, color: MoxiapTheme.inkMuted, letterSpacing: .6),
       ),
     );
   }
@@ -839,7 +1173,8 @@ class _OutputChip extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             detail,
-            style: MoxiapTheme.caption(size: 10.5, spacing: .2, color: MoxiapTheme.inkFaint),
+            style: MoxiapTheme.caption(
+                size: 10.5, spacing: .2, color: MoxiapTheme.inkFaint),
           ),
         ],
       ),
@@ -849,7 +1184,8 @@ class _OutputChip extends StatelessWidget {
 
 // ------------------------------------------------------------------ 历史
 class _HistoryList extends StatelessWidget {
-  const _HistoryList({required this.items, required this.onOpen, required this.onDelete});
+  const _HistoryList(
+      {required this.items, required this.onOpen, required this.onDelete});
 
   final List<DeconstructionResult> items;
   final ValueChanged<DeconstructionResult> onOpen;
@@ -862,7 +1198,8 @@ class _HistoryList extends StatelessWidget {
       children: [
         Text(
           '拆 书 档 案',
-          style: MoxiapTheme.caption(size: 10.5, spacing: 2.6, color: MoxiapTheme.inkFaint),
+          style: MoxiapTheme.caption(
+              size: 10.5, spacing: 2.6, color: MoxiapTheme.inkFaint),
         ),
         const SizedBox(height: 12),
         ...items.map((r) {
@@ -897,14 +1234,16 @@ class _HistoryList extends StatelessWidget {
                               r.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: MoxiapTheme.serif(size: 15, letterSpacing: 1.2),
+                              style: MoxiapTheme.serif(
+                                  size: 15, letterSpacing: 1.2),
                             ),
                             const SizedBox(height: 5),
                             Text(
                               meta,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: MoxiapTheme.caption(size: 10.5, spacing: .5),
+                              style:
+                                  MoxiapTheme.caption(size: 10.5, spacing: .5),
                             ),
                           ],
                         ),
@@ -912,7 +1251,8 @@ class _HistoryList extends StatelessWidget {
                       IconButton(
                         tooltip: '删除档案',
                         onPressed: () => onDelete(r),
-                        icon: const Icon(Icons.delete_outline, size: 17, color: MoxiapTheme.inkFaint),
+                        icon: const Icon(Icons.delete_outline,
+                            size: 17, color: MoxiapTheme.inkFaint),
                       ),
                     ],
                   ),
@@ -959,12 +1299,15 @@ class _ResultHeader extends StatelessWidget {
           style: MoxiapTheme.serif(size: wide ? 24 : 19, letterSpacing: 2),
         ),
         const SizedBox(height: 8),
-        Text(meta, style: MoxiapTheme.caption(size: 11, spacing: .8, color: MoxiapTheme.inkMuted)),
+        Text(meta,
+            style: MoxiapTheme.caption(
+                size: 11, spacing: .8, color: MoxiapTheme.inkMuted)),
         if (result.oneLiner.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
             result.oneLiner,
-            style: MoxiapTheme.caption(size: 12, spacing: .3, color: MoxiapTheme.inkSoft)
+            style: MoxiapTheme.caption(
+                    size: 12, spacing: .3, color: MoxiapTheme.inkSoft)
                 .copyWith(height: 1.7),
           ),
         ],
@@ -975,10 +1318,14 @@ class _ResultHeader extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        OutlinedButton(onPressed: () => onExport('xmind'), child: const Text('Xmind')),
-        OutlinedButton(onPressed: () => onExport('md'), child: const Text('Markdown')),
-        OutlinedButton(onPressed: () => onExport('opml'), child: const Text('OPML')),
-        OutlinedButton(onPressed: () => onExport('json'), child: const Text('JSON')),
+        OutlinedButton(
+            onPressed: () => onExport('xmind'), child: const Text('Xmind')),
+        OutlinedButton(
+            onPressed: () => onExport('md'), child: const Text('Markdown')),
+        OutlinedButton(
+            onPressed: () => onExport('opml'), child: const Text('OPML')),
+        OutlinedButton(
+            onPressed: () => onExport('json'), child: const Text('JSON')),
         TextButton.icon(
           onPressed: onCopy,
           icon: const Icon(Icons.copy, size: 15),
@@ -1013,7 +1360,8 @@ class _ResultHeader extends StatelessWidget {
 
 // ------------------------------------------------------------------ 分栏
 class _SectionTabs extends StatelessWidget {
-  const _SectionTabs({required this.index, required this.onChanged, required this.labels});
+  const _SectionTabs(
+      {required this.index, required this.onChanged, required this.labels});
 
   final int index;
   final ValueChanged<int> onChanged;
@@ -1040,8 +1388,11 @@ class _SectionTabs extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13.5,
                           letterSpacing: 1.6,
-                          color: index == i ? MoxiapTheme.cinnabar : MoxiapTheme.inkMuted,
-                          fontWeight: index == i ? FontWeight.w600 : FontWeight.w400,
+                          color: index == i
+                              ? MoxiapTheme.cinnabar
+                              : MoxiapTheme.inkMuted,
+                          fontWeight:
+                              index == i ? FontWeight.w600 : FontWeight.w400,
                         ),
                       ),
                       const SizedBox(height: 5),
@@ -1080,7 +1431,8 @@ class _ResultBody extends StatelessWidget {
           foreshadows: result.foreshadows,
           hooks: result.hooks,
         ),
-      8 => _RisksSection(risks: result.risks, style: result.style, themes: result.themes),
+      8 => _RisksSection(
+          risks: result.risks, style: result.style, themes: result.themes),
       _ => _OverviewSection(result: result),
     };
   }
@@ -1108,7 +1460,8 @@ class _Panel extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(title, style: MoxiapTheme.serif(size: 15, letterSpacing: 2.2)),
+              Text(title,
+                  style: MoxiapTheme.serif(size: 15, letterSpacing: 2.2)),
               if (hint != null) ...[
                 const SizedBox(width: 10),
                 Flexible(
@@ -1116,7 +1469,8 @@ class _Panel extends StatelessWidget {
                     hint!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: MoxiapTheme.caption(size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
+                    style: MoxiapTheme.caption(
+                        size: 10.5, spacing: .4, color: MoxiapTheme.inkFaint),
                   ),
                 ),
               ],
@@ -1140,7 +1494,8 @@ class _EmptyHint extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: MoxiapTheme.caption(size: 12, spacing: .4, color: MoxiapTheme.inkFaint),
+      style: MoxiapTheme.caption(
+          size: 12, spacing: .4, color: MoxiapTheme.inkFaint),
     );
   }
 }
@@ -1160,7 +1515,8 @@ class _OverviewSection extends StatelessWidget {
               ? const _EmptyHint('原文未明确')
               : Text(
                   result.oneLiner,
-                  style: MoxiapTheme.serif(size: 16, letterSpacing: 1, height: 1.9),
+                  style: MoxiapTheme.serif(
+                      size: 16, letterSpacing: 1, height: 1.9),
                 ),
         ),
         const SizedBox(height: 12),
@@ -1195,7 +1551,8 @@ class _OverviewSection extends StatelessWidget {
             title: '文 风 诊 断',
             child: Text(
               result.style,
-              style: const TextStyle(fontSize: 13, height: 1.9, color: MoxiapTheme.inkSoft),
+              style: const TextStyle(
+                  fontSize: 13, height: 1.9, color: MoxiapTheme.inkSoft),
             ),
           ),
         ],
@@ -1208,7 +1565,8 @@ class _OverviewSection extends StatelessWidget {
               runSpacing: 8,
               children: result.themes
                   .map((t) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 5),
                         decoration: BoxDecoration(
                           color: MoxiapTheme.cinnabarTint,
                           borderRadius: BorderRadius.circular(2),
@@ -1245,12 +1603,14 @@ class _Field extends StatelessWidget {
         children: [
           Text(
             label,
-            style: MoxiapTheme.caption(size: 10, spacing: 2, color: MoxiapTheme.inkFaint),
+            style: MoxiapTheme.caption(
+                size: 10, spacing: 2, color: MoxiapTheme.inkFaint),
           ),
           const SizedBox(height: 5),
           Text(
             value.trim().isEmpty ? '原文未明确' : value,
-            style: const TextStyle(fontSize: 12.5, color: MoxiapTheme.inkSoft, height: 1.6),
+            style: const TextStyle(
+                fontSize: 12.5, color: MoxiapTheme.inkSoft, height: 1.6),
           ),
         ],
       ),
@@ -1283,7 +1643,8 @@ class _Bullet extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontSize: 12.5, height: 1.75, color: MoxiapTheme.inkSoft),
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.75, color: MoxiapTheme.inkSoft),
             ),
           ),
         ],
@@ -1346,18 +1707,21 @@ class _CharacterCard extends StatelessWidget {
           collapsedIconColor: MoxiapTheme.inkFaint,
           title: Row(
             children: [
-              Text(c.name, style: MoxiapTheme.serif(size: 16, letterSpacing: 1.6)),
+              Text(c.name,
+                  style: MoxiapTheme.serif(size: 16, letterSpacing: 1.6)),
               if (c.role.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
                     border: Border.all(color: roleColor.withValues(alpha: .5)),
                     borderRadius: BorderRadius.circular(2),
                   ),
                   child: Text(
                     c.role,
-                    style: TextStyle(fontSize: 10, color: roleColor, letterSpacing: .5),
+                    style: TextStyle(
+                        fontSize: 11, color: roleColor, letterSpacing: .5),
                   ),
                 ),
               ],
@@ -1379,7 +1743,8 @@ class _CharacterCard extends StatelessWidget {
             _Kv(label: '背景', value: c.background),
             _Kv(label: '经历与弧线', value: c.arc),
             _Kv(label: '动机与恐惧', value: c.motivation),
-            if (c.firstAppear.isNotEmpty) _Kv(label: '首次出场', value: c.firstAppear),
+            if (c.firstAppear.isNotEmpty)
+              _Kv(label: '首次出场', value: c.firstAppear),
             if (c.relations.isNotEmpty)
               _Kv(label: '人物关系', value: c.relations.join('\n')),
             if (c.ending.isNotEmpty) _Kv(label: '结局', value: c.ending),
@@ -1408,13 +1773,15 @@ class _Kv extends StatelessWidget {
             width: 84,
             child: Text(
               label,
-              style: MoxiapTheme.caption(size: 10.5, spacing: 1.2, color: MoxiapTheme.inkFaint),
+              style: MoxiapTheme.caption(
+                  size: 10.5, spacing: 1.2, color: MoxiapTheme.inkFaint),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 12.5, height: 1.8, color: MoxiapTheme.inkSoft),
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.8, color: MoxiapTheme.inkSoft),
             ),
           ),
         ],
@@ -1454,7 +1821,8 @@ class _MainPlotSection extends StatelessWidget {
                     ),
                     child: Text(
                       '${i + 1}',
-                      style: MoxiapTheme.serif(size: 12, color: MoxiapTheme.cinnabar),
+                      style: MoxiapTheme.serif(
+                          size: 12, color: MoxiapTheme.cinnabar),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1478,7 +1846,8 @@ class _MainPlotSection extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 items[i].title,
-                                style: MoxiapTheme.serif(size: 15, letterSpacing: 1.2),
+                                style: MoxiapTheme.serif(
+                                    size: 15, letterSpacing: 1.2),
                               ),
                             ),
                           ],
@@ -1525,7 +1894,8 @@ class _SubThreadsSection extends StatelessWidget {
             hint: items[i].kind.isEmpty ? null : items[i].kind,
             child: Text(
               items[i].summary.isEmpty ? '原文未明确' : items[i].summary,
-              style: const TextStyle(fontSize: 12.5, height: 1.85, color: MoxiapTheme.inkSoft),
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.85, color: MoxiapTheme.inkSoft),
             ),
           ),
         ],
@@ -1560,7 +1930,8 @@ class _TimelineSection extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        '${items[i].order > 0 ? items[i].order : i + 1}'.padLeft(2, '0'),
+                        '${items[i].order > 0 ? items[i].order : i + 1}'
+                            .padLeft(2, '0'),
                         style: MoxiapTheme.serif(
                           size: 13,
                           color: MoxiapTheme.cinnabar,
@@ -1585,7 +1956,8 @@ class _TimelineSection extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           items[i].event,
-                          style: MoxiapTheme.serif(size: 14, letterSpacing: .8, height: 1.7),
+                          style: MoxiapTheme.serif(
+                              size: 14, letterSpacing: .8, height: 1.7),
                         ),
                         if (items[i].cause.isNotEmpty) ...[
                           const SizedBox(height: 5),
@@ -1632,7 +2004,9 @@ class _SettingsSection extends StatelessWidget {
     }
     final grouped = <String, List<DcSetting>>{};
     for (final s in items) {
-      grouped.putIfAbsent(s.category.isEmpty ? '其他' : s.category, () => []).add(s);
+      grouped
+          .putIfAbsent(s.category.isEmpty ? '其他' : s.category, () => [])
+          .add(s);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1650,7 +2024,9 @@ class _SettingsSection extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(s.name, style: MoxiapTheme.serif(size: 14, letterSpacing: 1.2)),
+                      Text(s.name,
+                          style:
+                              MoxiapTheme.serif(size: 14, letterSpacing: 1.2)),
                       if (s.detail.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -1706,10 +2082,12 @@ class _ArcsSection extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 ...items[i].beats.map(
-                  (b) => _Bullet(
-                    text: b.summary.isEmpty ? b.title : '${b.title}：${b.summary}',
-                  ),
-                ),
+                      (b) => _Bullet(
+                        text: b.summary.isEmpty
+                            ? b.title
+                            : '${b.title}：${b.summary}',
+                      ),
+                    ),
               ],
             ),
           ),
@@ -1768,7 +2146,8 @@ class _ForeshadowSection extends StatelessWidget {
                               if (f.status.isNotEmpty) ...[
                                 const SizedBox(width: 8),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: f.status.contains('未')
                                         ? MoxiapTheme.cinnabarTint
@@ -1778,7 +2157,7 @@ class _ForeshadowSection extends StatelessWidget {
                                   child: Text(
                                     f.status,
                                     style: TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 11,
                                       color: f.status.contains('未')
                                           ? MoxiapTheme.cinnabarDeep
                                           : MoxiapTheme.jade,
@@ -1814,7 +2193,9 @@ class _ForeshadowSection extends StatelessWidget {
               ? const _EmptyHint('原文未明确')
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: hooks.map((h) => _Bullet(text: h)).toList(growable: false),
+                  children: hooks
+                      .map((h) => _Bullet(text: h))
+                      .toList(growable: false),
                 ),
         ),
       ],
@@ -1823,7 +2204,8 @@ class _ForeshadowSection extends StatelessWidget {
 }
 
 class _RisksSection extends StatelessWidget {
-  const _RisksSection({required this.risks, required this.style, required this.themes});
+  const _RisksSection(
+      {required this.risks, required this.style, required this.themes});
 
   final List<String> risks;
   final String style;
@@ -1860,7 +2242,8 @@ class _RisksSection extends StatelessWidget {
             title: '文 风 要 点',
             child: Text(
               style,
-              style: const TextStyle(fontSize: 12.5, height: 1.85, color: MoxiapTheme.inkSoft),
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.85, color: MoxiapTheme.inkSoft),
             ),
           ),
         ],
@@ -1870,7 +2253,8 @@ class _RisksSection extends StatelessWidget {
             title: '可 复 用 的 主 题',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: themes.map((t) => _Bullet(text: t)).toList(growable: false),
+              children:
+                  themes.map((t) => _Bullet(text: t)).toList(growable: false),
             ),
           ),
         ],

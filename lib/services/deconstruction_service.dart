@@ -20,7 +20,8 @@ class DeconstructionCancelled implements Exception {
 
 /// 拆书流程编排：分卷切章 → 连续切块 → 逐段提炼 → 汇总为结构化结果 → 归档。
 class DeconstructionService {
-  DeconstructionService(this._ai, {DeconstructionStore? store, DeconstructPlanner? planner})
+  DeconstructionService(this._ai,
+      {DeconstructionStore? store, DeconstructPlanner? planner})
       : _store = store ?? DeconstructionStore(),
         _planner = planner ?? const DeconstructPlanner();
 
@@ -50,7 +51,7 @@ class DeconstructionService {
       if (isCancelled?.call() ?? false) throw const DeconstructionCancelled();
     }
 
-    onProgress?.call('识别分卷与章节', .06);
+    onProgress?.call('识别目录与分卷', .06);
     final prepared = _planner.prepare(cleaned, options);
     final chunks = prepared.chunks;
     if (chunks.isEmpty) throw AiException('未能读出正文内容，请确认文件不是纯图片或加密文档。');
@@ -66,7 +67,9 @@ class DeconstructionService {
       ensureNotCancelled();
       final chunk = chunks[i];
       final progress = .10 + (.62 * i / chunks.length);
-      final where = chunk.volume.isEmpty ? chunk.title : '${chunk.volume} · ${chunk.title}';
+      final where = chunk.volume.isEmpty
+          ? chunk.title
+          : '${chunk.volume} · ${chunk.title}';
       onProgress?.call('提炼第 ${i + 1}/${chunks.length} 段 · $where', progress);
 
       String? note;
@@ -142,8 +145,9 @@ class DeconstructionService {
       chapterList: prepared.chapterList,
       volumeList: prepared.volumeList,
       notes: notes.join('\n\n'),
-      opening: _clamp(cleaned, tight ? 600 : 1200),
-      ending: _tail(cleaned, tight ? 400 : 800),
+      // 只把「本次选中的范围」的头尾交给汇总，避免用户只选了中段却混入全书开头。
+      opening: _clamp(chunks.first.text, tight ? 600 : 1200),
+      ending: _tail(chunks.last.text, tight ? 400 : 800),
       chunkCount: chunks.length,
     );
 
@@ -205,7 +209,8 @@ class DeconstructionService {
   }
 
   /// 汇总请求：默认给足输出预算；若被截断或返回空正文，自动加预算再试一次。
-  Future<String> _chatJson(AiConfig config, String userId, String prompt) async {
+  Future<String> _chatJson(
+      AiConfig config, String userId, String prompt) async {
     const base = 7000;
 
     Future<String> call(int budget) async {
@@ -226,7 +231,8 @@ class DeconstructionService {
       return await call(base);
     } on AiEmptyResponse catch (e) {
       // 思考型模型：思维链吃掉了预算。加一档预算再试。
-      final bigger = e.finishReason == 'length' || e.reasoningOnly ? _bump(base) : null;
+      final bigger =
+          e.finishReason == 'length' || e.reasoningOnly ? _bump(base) : null;
       if (bigger == null) rethrow;
       return call(bigger);
     } on AiException catch (e) {
@@ -263,7 +269,8 @@ class DeconstructionService {
     final picked = chunks.length <= 6
         ? chunks
         : [
-            for (var i = 0; i < 6; i++) chunks[(i * (chunks.length - 1) / 5).round()],
+            for (var i = 0; i < 6; i++)
+              chunks[(i * (chunks.length - 1) / 5).round()],
           ];
     return [
       '（注意：分段提炼未能完成，以下为原文摘录，请直接据此拆解。）',
@@ -308,10 +315,8 @@ class DeconstructionService {
     if (fixed != null) return fixed;
 
     // 容错二：中文引号、单引号包裹的键。
-    cleaned = cleaned
-        .replaceAll('“', '"')
-        .replaceAll('”', '"')
-        .replaceAll("'", '"');
+    cleaned =
+        cleaned.replaceAll('“', '"').replaceAll('”', '"').replaceAll("'", '"');
     return _tryDecode(cleaned);
   }
 

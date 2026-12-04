@@ -1,0 +1,162 @@
+import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/models/deconstruction_source.dart';
+import '../domain/market/market_models.dart';
+import '../domain/shelf/shelf_models.dart';
+import '../services/shelf_store.dart';
+
+final shelfStoreProvider = Provider<ShelfStore>((ref) => ShelfStore());
+
+class ShelfState {
+  final List<ShelfBook> books;
+  final List<ShelfAccount> accounts;
+  final bool loading;
+
+  const ShelfState({
+    this.books = const [],
+    this.accounts = const [],
+    this.loading = true,
+  });
+
+  bool authorized(String platformId) =>
+      accounts.any((a) => a.platformId == platformId);
+
+  ShelfAccount? accountOf(String platformId) {
+    for (final account in accounts) {
+      if (account.platformId == platformId) return account;
+    }
+    return null;
+  }
+
+  bool contains(String title, String platformId) =>
+      books.any((b) => b.title == title && b.platformId == platformId);
+
+  List<ShelfBook> get localBooks => books.where((b) => !b.fromMarket).toList();
+  List<ShelfBook> get marketBooks => books.where((b) => b.fromMarket).toList();
+}
+
+final shelfProvider = StateNotifierProvider<ShelfController, ShelfState>(
+  (ref) => ShelfController(ref),
+);
+
+class ShelfController extends StateNotifier<ShelfState> {
+  ShelfController(this._ref) : super(const ShelfState()) {
+    _load();
+  }
+
+  final Ref _ref;
+  final Uuid _uuid = const Uuid();
+
+  ShelfStore get _store => _ref.read(shelfStoreProvider);
+
+  Future<void> _load() async {
+    final books = await _store.loadBooks();
+    final accounts = await _store.loadAccounts();
+    if (!mounted) return;
+    state = ShelfState(books: books, accounts: accounts, loading: false);
+  }
+
+  /// 记录平台授权。真实同步仍需平台官方接口，这里只保存授权状态与账号标识，
+  /// 不保存密码，token 为本机生成的凭据。
+  Future<ShelfAccount> authorize({
+    required String platformId,
+    required String platformName,
+    required String account,
+  }) async {
+    final now = DateTime.now();
+    final existing = state.accountOf(platformId);
+    final token = sha1
+        .convert('$platformId|${account.trim()}|${now.millisecondsSinceEpoch}'
+            .codeUnits)
+        .toString();
+    final record = ShelfAccount(
+      platformId: platformId,
+      platformName: platformName,
+      account: account.trim(),
+      token: existing?.token ?? token,
+      authorizedAt: now.millisecondsSinceEpoch,
+    );
+    final accounts = [
+      for (final item in state.accounts)
+        if (item.platformId != platformId) item,
+      record,
+    ];
+    await _store.saveAccounts(accounts);
+    if (mounted)
+      state = ShelfState(
+        books: state.books,
+        accounts: accounts,
+        loading: false,
+      );
+    return record;
+  }
+
+  Future<void> revoke(String platformId) async {
+    final accounts =
+        state.accounts.where((a) => a.platformId != platformId).toList();
+    await _store.saveAccounts(accounts);
+    if (!mounted) return;
+    state = ShelfState(books: state.books, accounts: accounts, loading: false);
+  }
+
+  /// 从市场加入书架。未授权时抛 [ShelfAuthRequired]，由界面引导授权。
+  Future<ShelfBook> addFromMarket(
+      MarketBook book, MarketPlatform platform) async {
+    if (!state.authorized(platform.id)) {
+      throw ShelfAuthRequired(platform.id, platform.name);
+    }
+    final existing = state.books.where(
+      (b) => b.title == book.title && b.platformId == platform.id,
+    );
+    if (existing.isNotEmpty) return existing.first;
+
+    final entry = ShelfBook.fromMarket(
+      book,
+      platform,
+      id: _uuid.v4(),
+      addedAt: DateTime.now(),
+    );
+    await _persist([entry, ...state.books]);
+    return entry;
+  }
+
+  /// 导入本地书：正文落盘，元数据进书架。
+  Future<ShelfBook> addImported(
+    ExtractedText source, {
+    String platformName = '本地导入',
+    String? title,
+  }) async {
+    final id = _uuid.v4();
+    final textPath = await _store.saveText(id, source.text);
+    final plain = source.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final intro = plain.length <= 120 ? plain : '${plain.substring(0, 120)}…';
+    final entry = ShelfBook(
+      id: id,
+      title: (title ?? '').trim().isEmpty ? source.sourceName : title!.trim(),
+      platformId: 'local',
+      platformName: platformName,
+      origin: 'import',
+      textPath: textPath,
+      chars: source.charCount,
+      intro: intro,
+      addedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await _persist([entry, ...state.books]);
+    return entry;
+  }
+
+  Future<void> remove(ShelfBook book) async {
+    await _store.deleteText(book);
+    await _persist(state.books.where((b) => b.id != book.id).toList());
+  }
+
+  Future<String?> readText(ShelfBook book) => _store.readText(book);
+
+  Future<void> _persist(List<ShelfBook> books) async {
+    await _store.saveBooks(books);
+    if (!mounted) return;
+    state = ShelfState(books: books, accounts: state.accounts, loading: false);
+  }
+}

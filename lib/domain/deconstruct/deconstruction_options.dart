@@ -31,9 +31,18 @@ class DeconstructOptions {
   /// 目标段数（仅 [DeconstructSplitMode.byCount] 与 [DeconstructSplitMode.byVolume] 使用）。
   final int chunks;
 
+  /// 用户在目录里勾选的章节下标（与 [TocChapter.index] 对应）。
+  /// 空集合表示「全书」。
+  final Set<int> selectedChapters;
+
+  /// 勾选范围的可读描述，写进任务状态里方便回看。
+  final String selectionLabel;
+
   const DeconstructOptions({
     this.mode = DeconstructSplitMode.auto,
     this.chunks = 12,
+    this.selectedChapters = const {},
+    this.selectionLabel = '全部章节',
   });
 
   /// 分段调用上限：再高就不是「拆书」而是「跑账单」了。
@@ -43,19 +52,38 @@ class DeconstructOptions {
   /// 可选的段数档位。
   static const List<int> presets = [6, 8, 12, 16, 20, 24, 30];
 
-  DeconstructOptions copyWith({DeconstructSplitMode? mode, int? chunks}) =>
+  bool get hasSelection => selectedChapters.isNotEmpty;
+
+  DeconstructOptions copyWith({
+    DeconstructSplitMode? mode,
+    int? chunks,
+    Set<int>? selectedChapters,
+    String? selectionLabel,
+  }) =>
       DeconstructOptions(
         mode: mode ?? this.mode,
         chunks: chunks ?? this.chunks,
+        selectedChapters: selectedChapters ?? this.selectedChapters,
+        selectionLabel: selectionLabel ?? this.selectionLabel,
       );
 
   @override
   bool operator ==(Object other) =>
-      other is DeconstructOptions && other.mode == mode && other.chunks == chunks;
+      other is DeconstructOptions &&
+      other.mode == mode &&
+      other.chunks == chunks &&
+      other.selectionLabel == selectionLabel &&
+      other.selectedChapters.length == selectedChapters.length &&
+      other.selectedChapters.containsAll(selectedChapters);
 
   @override
-  int get hashCode => Object.hash(mode, chunks);
+  int get hashCode => Object.hash(
+        mode,
+        chunks,
+        selectionLabel,
+        Object.hashAllUnordered(selectedChapters),
+      );
 
   @override
-  String toString() => '${mode.name}/$chunks';
+  String toString() => '${mode.name}/$chunks/$selectionLabel';
 }

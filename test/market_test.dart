@@ -24,6 +24,23 @@ const String _qimaoHtml = '''
 <span class="s-book-intro">简介二。</span></div>
 ''';
 
+const String _q17kHtml = '''
+<table><tr><th>排名</th><th>类别</th><th>作品</th></tr>
+<tr ><td width="30">1</td><td width="60"><a href="/all/book/2_22_93______1.html" target="_blank">[架空历史]</a></td><td><a class="red" href="//www.17k.com/book/3669552.html" title="娘子，我真不想考..." target="_blank">娘子，我真不想考...</a></td><td><a href="//www.17k.com/chapter/3669552/50697105.html">第805章</a></td><td>2026-12-04 08:32</td><td><a href="//user.17k.com/see/www/103855196.html" title="小俊爱汤圆">小俊爱汤圆</a></td><td width="30">连载</td><td>654960</td></tr>
+<tr ><td width="30">2</td><td width="60"><a href="/all/book/2_22_93______1.html">[东方玄幻]</a></td><td><a class="red" href="//www.17k.com/book/3006464.html" title="万古第一神" target="_blank">万古第一神</a></td><td><a href="//www.17k.com/chapter/3006464/1.html">第1章</a></td><td>2026-12-04 08:30</td><td><a href="//user.17k.com/see/www/1.html">风青阳</a></td><td width="30">连载</td><td>500000</td></tr>
+</table>
+''';
+
+const String _taduHtml = '''
+<div class="classify_book"><div class="booklist">
+<div class="bookname"><a href="/book/999879" target="_blank"><span class="bookname_number" style="color: #FF3636;">NO.1</span><span class="bookname_name">代晋</span></a></div>
+<div class="booknick">大苹果 · 历史架空 · 756万字 · 日人气35600</div>
+</div><div class="booklist">
+<div class="bookname"><a href="/book/917314" target="_blank"><span class="bookname_number" style="color: #999;">NO.2</span><span class="bookname_name">相由心生</span></a></div>
+<div class="booknick">某作者 · 现代言情 · 120万字 · 日人气21000</div>
+</div></div>
+''';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -113,6 +130,70 @@ void main() {
         isA<MarketException>().having((e) => e.message, 'message', contains('403')),
       ),
     );
+  });
+
+  test('17K 表格榜单可解析排名、书名、作者与分类', () async {
+    final service = MarketService(
+      client: MockClient((_) async => http.Response.bytes(utf8.encode(_q17kHtml), 200)),
+    );
+    final snapshot = await service.fetch(MarketCatalog.rankById('q17_man')!);
+
+    expect(snapshot.books.length, 2);
+    final first = snapshot.books.first;
+    expect(first.rank, 1);
+    expect(first.title, contains('娘子'));
+    expect(first.author, '小俊爱汤圆');
+    expect(first.category, '架空历史');
+    expect(first.status, '连载');
+    expect(first.url, 'https://www.17k.com/book/3669552.html');
+    expect(first.heat, contains('点击'));
+  });
+
+  test('塔读榜单可解析书名、作者、分类、字数与热度', () async {
+    final service = MarketService(
+      client: MockClient((_) async => http.Response.bytes(utf8.encode(_taduHtml), 200)),
+    );
+    final snapshot = await service.fetch(MarketCatalog.rankById('tadu_boy_hot')!);
+
+    expect(snapshot.books.length, 2);
+    final first = snapshot.books.first;
+    expect(first.rank, 1);
+    expect(first.title, '代晋');
+    expect(first.author, '大苹果');
+    expect(first.category, '历史架空');
+    expect(first.words, '756万字');
+    expect(first.heat, contains('日人气'));
+    expect(first.url, 'https://www.tadu.com/book/999879');
+  });
+
+  test('跨平台搜索能同时命中多个平台，并隔离单个平台的失败', () async {
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (url.contains('17k.com')) {
+        return http.Response('blocked', 500);
+      }
+      if (url.contains('tadu.com')) {
+        return http.Response.bytes(utf8.encode(_taduHtml), 200);
+      }
+      if (url.contains('qimao.com')) {
+        return http.Response.bytes(utf8.encode(_qimaoHtml), 200);
+      }
+      return http.Response.bytes(utf8.encode(_qidianHtml), 200);
+    });
+    final service = MarketService(client: client);
+
+    final result = await service.search('代晋');
+    expect(result.query, '代晋');
+    expect(result.rankCount, MarketCatalog.searchRanks.length);
+    expect(result.groups.any((g) => g.platformId == 'tadu' && g.books.isNotEmpty), isTrue);
+    expect(
+      result.groups.any((g) => g.platformId == 'q17k' && g.error != null),
+      isTrue,
+      reason: '单个平台失败应给出原因，而不是悄悄当成没结果',
+    );
+
+    final qidian = await service.search('玄鉴');
+    expect(qidian.groups.first.books.first.title, '玄鉴仙族');
   });
 
   test('榜单洞察能统计题材分布与字数', () {

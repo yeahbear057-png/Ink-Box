@@ -173,7 +173,8 @@ class MarketInsight {
     final withWords = books.where((b) => b.wordCount > 0).toList();
     final avg = withWords.isEmpty
         ? 0
-        : withWords.fold<int>(0, (sum, b) => sum + b.wordCount) ~/ withWords.length;
+        : withWords.fold<int>(0, (sum, b) => sum + b.wordCount) ~/
+            withWords.length;
     return MarketInsight(
       categories: [
         for (final e in sorted.take(6))
@@ -190,6 +191,41 @@ class MarketInsightItem {
   final String label;
   final int count;
   const MarketInsightItem({required this.label, required this.count});
+}
+
+/// 搜索时单个平台的返回。
+class MarketSearchGroup {
+  final String platformId;
+  final String platformName;
+  final List<MarketBook> books;
+
+  /// 该平台检索失败时的可读原因；成功但无结果时为空。
+  final String? error;
+  final bool fromCache;
+
+  const MarketSearchGroup({
+    required this.platformId,
+    required this.platformName,
+    this.books = const [],
+    this.error,
+    this.fromCache = false,
+  });
+}
+
+/// 跨平台搜索结果。
+class MarketSearchResult {
+  final String query;
+  final List<MarketSearchGroup> groups;
+  final int rankCount;
+
+  const MarketSearchResult({
+    required this.query,
+    required this.groups,
+    required this.rankCount,
+  });
+
+  int get total => groups.fold<int>(0, (sum, g) => sum + g.books.length);
+  bool get hasHits => total > 0;
 }
 
 /// 内置平台与榜单目录。
@@ -283,6 +319,93 @@ class MarketCatalog {
       ],
     ),
     MarketPlatform(
+      id: 'q17k',
+      name: '17K 小说网',
+      tagline: '老牌原创站，点击榜覆盖男频与女频长线作品',
+      accent: 0xFF2F6BA8,
+      officialUrl: 'https://www.17k.com/top/',
+      note: '点击榜（总榜 / 男生 / 女生 / 潜力）可直接在应用内查看。',
+      ranks: [
+        MarketRank(
+          id: 'q17_click',
+          platformId: 'q17k',
+          name: '点击总榜',
+          url: 'https://www.17k.com/top/refactor/top100/06_vipclick/'
+              '06_vipclick_serialWithLong_top_100_pc.html',
+          officialUrl: 'https://www.17k.com/top/',
+        ),
+        MarketRank(
+          id: 'q17_man',
+          platformId: 'q17k',
+          name: '男生榜',
+          url: 'https://www.17k.com/top/refactor/top100/06_vipclick/'
+              '06_vipclick_cnl_man_top_100_pc.html',
+          officialUrl: 'https://www.17k.com/top/',
+        ),
+        MarketRank(
+          id: 'q17_girl',
+          platformId: 'q17k',
+          name: '女生榜',
+          url: 'https://www.17k.com/top/refactor/top100/06_vipclick/'
+              '06_vipclick_cnl_mm_top_100_pc.html',
+          officialUrl: 'https://www.17k.com/top/',
+        ),
+        MarketRank(
+          id: 'q17_potential',
+          platformId: 'q17k',
+          name: '潜力榜',
+          url: 'https://www.17k.com/top/refactor/top100/06_vipclick/'
+              '06_vipclick_noSign_top_100_pc.html',
+          officialUrl: 'https://www.17k.com/top/',
+        ),
+      ],
+    ),
+    MarketPlatform(
+      id: 'tadu',
+      name: '塔读文学',
+      tagline: '免费阅读为主，人气榜反映移动端读者的即时口味',
+      accent: 0xFF7A4FB5,
+      officialUrl: 'https://www.tadu.com/book/rank',
+      note: '男频/女频的人气、新书、银票、完本榜可直接在应用内查看。',
+      ranks: [
+        MarketRank(
+          id: 'tadu_boy_hot',
+          platformId: 'tadu',
+          name: '男频人气',
+          url: 'https://www.tadu.com/book/rank/list/0-hour72-0-0-1',
+          officialUrl: 'https://www.tadu.com/book/rank',
+        ),
+        MarketRank(
+          id: 'tadu_boy_new',
+          platformId: 'tadu',
+          name: '男频新书',
+          url: 'https://www.tadu.com/book/rank/list/0-potential-0-0-1',
+          officialUrl: 'https://www.tadu.com/book/rank',
+        ),
+        MarketRank(
+          id: 'tadu_boy_votes',
+          platformId: 'tadu',
+          name: '男频银票',
+          url: 'https://www.tadu.com/book/rank/list/0-votes-0-0-1',
+          officialUrl: 'https://www.tadu.com/book/rank',
+        ),
+        MarketRank(
+          id: 'tadu_girl_hot',
+          platformId: 'tadu',
+          name: '女频人气',
+          url: 'https://www.tadu.com/book/rank/list/3-hour72-0-0-1',
+          officialUrl: 'https://www.tadu.com/book/rank',
+        ),
+        MarketRank(
+          id: 'tadu_girl_new',
+          platformId: 'tadu',
+          name: '女频新书',
+          url: 'https://www.tadu.com/book/rank/list/3-potential-0-0-1',
+          officialUrl: 'https://www.tadu.com/book/rank',
+        ),
+      ],
+    ),
+    MarketPlatform(
       id: 'fanqie',
       name: '番茄小说',
       tagline: '免费流量池，畅销与热读榜看的是大众爽点',
@@ -301,7 +424,88 @@ class MarketCatalog {
       note: '页面使用 GBK 编码且结构较旧，应用内暂不解析；点击可直接打开官方榜单。',
       ranks: [],
     ),
+    MarketPlatform(
+      id: 'zongheng',
+      name: '纵横中文网',
+      tagline: '男频传统站，历史与玄幻的长线经营',
+      accent: 0xFF2E7D6B,
+      officialUrl: 'https://www.zongheng.com/rank',
+      note: '榜单由页面脚本渲染，应用内暂不解析；点击可直接打开官方榜单。',
+      ranks: [],
+    ),
+    MarketPlatform(
+      id: 'faloo',
+      name: '飞卢小说网',
+      tagline: '同人与爽文大本营，更新速度极快',
+      accent: 0xFFC05621,
+      officialUrl: 'https://b.faloo.com/top',
+      note: '榜单为登录态页面，应用内暂不解析；点击可直接打开官方榜单。',
+      ranks: [],
+    ),
+    MarketPlatform(
+      id: 'ciweimao',
+      name: '刺猬猫',
+      tagline: '二次元与轻小说向，同人读者集中',
+      accent: 0xFFB03A6E,
+      officialUrl: 'https://www.ciweimao.com/',
+      note: '站点对榜单接口有访问限制，应用内暂不解析；点击可直接打开官方站点。',
+      ranks: [],
+    ),
   ];
+
+  /// 搜索时抓取的榜单：每个可抓取平台各取一到两个最有代表性的榜。
+  static const List<MarketRank> searchRanks = [
+    MarketRank(
+      id: 'search_qidian',
+      platformId: 'qidian',
+      name: '起点月票榜',
+      url: 'https://m.qidian.com/rank/yuepiao/',
+      officialUrl: 'https://m.qidian.com/rank/yuepiao/',
+    ),
+    MarketRank(
+      id: 'search_qidian_sale',
+      platformId: 'qidian',
+      name: '起点畅销榜',
+      url: 'https://m.qidian.com/rank/hotsales/',
+      officialUrl: 'https://m.qidian.com/rank/hotsales/',
+    ),
+    MarketRank(
+      id: 'search_qimao_boy',
+      platformId: 'qimao',
+      name: '七猫男频热榜',
+      url: 'https://www.qimao.com/paihang/boy/hot/date/',
+      officialUrl: 'https://www.qimao.com/paihang/',
+    ),
+    MarketRank(
+      id: 'search_qimao_girl',
+      platformId: 'qimao',
+      name: '七猫女频热榜',
+      url: 'https://www.qimao.com/paihang/girl/hot/date/',
+      officialUrl: 'https://www.qimao.com/paihang/',
+    ),
+    MarketRank(
+      id: 'search_q17_man',
+      platformId: 'q17k',
+      name: '17K 男生榜',
+      url: 'https://www.17k.com/top/refactor/top100/06_vipclick/'
+          '06_vipclick_cnl_man_top_100_pc.html',
+      officialUrl: 'https://www.17k.com/top/',
+    ),
+    MarketRank(
+      id: 'search_tadu_boy',
+      platformId: 'tadu',
+      name: '塔读男频人气',
+      url: 'https://www.tadu.com/book/rank/list/0-hour72-0-0-1',
+      officialUrl: 'https://www.tadu.com/book/rank',
+    ),
+  ];
+
+  static MarketPlatform? platformById(String platformId) {
+    for (final platform in platforms) {
+      if (platform.id == platformId) return platform;
+    }
+    return null;
+  }
 
   static MarketPlatform? platformOf(String rankId) {
     for (final platform in platforms) {

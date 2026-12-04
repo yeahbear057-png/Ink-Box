@@ -38,3 +38,4 @@ pubspec.lock
 
 # 本地下载的 CI 产物（build_output / build_output_v2 / build_output_v3 ...）
 build_output*/
+dist/

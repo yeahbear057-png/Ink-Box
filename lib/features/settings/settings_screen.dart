@@ -7,6 +7,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/update_controller.dart';
+import '../common/page_header.dart';
 import 'settings_pages.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -18,19 +19,32 @@ class SettingsScreen extends ConsumerWidget {
     final isDesktop =
         Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
+    final wide = MediaQuery.sizeOf(context).width >= 860;
+    final hPad = wide ? 52.0 : 18.0;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('系统设置')),
+      backgroundColor: MoxiapTheme.paper,
       body: userAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('加载失败：$e')),
         data: (user) => ListView(
+          padding: EdgeInsets.only(bottom: 32),
           children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, wide ? 38 : 22, hPad, 10),
+              child: PageHeader(
+                wide: wide,
+                title: '设置',
+                subtitle: '账号、模型、同步与更新',
+              ),
+            ),
             _sectionTitle(context, '创作与智能'),
             if (user?.role.canManageAiConfig ?? false)
               ListTile(
                 leading: const Icon(Icons.smart_toy_outlined),
                 title: const Text('AI 模型配置'),
-                subtitle: const Text('自带 API Key，支持混元 / DeepSeek / OpenAI 等兼容端点'),
+                subtitle:
+                    const Text('自带 API Key，支持混元 / DeepSeek / OpenAI 等兼容端点'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
@@ -76,7 +90,8 @@ class SettingsScreen extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const InterfaceSettingsScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const InterfaceSettingsScreen()),
                 ),
               ),
             _sectionTitle(context, '账户与系统'),
@@ -416,8 +431,8 @@ class _VersionLogTile extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(
                         color: MoxiapTheme.cinnabarTint,
                         borderRadius: BorderRadius.circular(2),

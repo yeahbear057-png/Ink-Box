@@ -1,4 +1,5 @@
 import 'deconstruction_options.dart';
+import 'deconstruction_toc.dart';
 
 /// 一段准备送给模型分析的原文。
 class PlanSegment {
@@ -57,11 +58,12 @@ class PreparedPlan {
   int get requested => chunks.length;
 }
 
-/// 拆书文本预处理：识别卷 → 切章 → 连续切块 → 按策略抽取。
+/// 拆书文本预处理：目录识别 → 勾选范围 → 连续切块 → 按策略抽取。
 ///
-/// 与旧实现的关键差别：超过单段上限的章节不再「保留头尾、丢掉中间」，
-/// 而是沿段落边界连续切成多块，再按用户选择的段数均匀抽取。
-/// 段数足够时就是全文逐段分析，而不是抽样。
+/// 与旧实现的关键差别：
+/// - 目录先由 [TocDetector] 识别，用户可以在目录里挑章节，只分析选中的部分；
+/// - 超过单段上限的章节不再「保留头尾、丢掉中间」，而是沿段落边界连续切成多块；
+/// - 段数足够时就是全文逐段分析，而不是抽样。
 class DeconstructPlanner {
   const DeconstructPlanner();
 
@@ -72,74 +74,96 @@ class DeconstructPlanner {
   static const int autoChunks = 12;
 
   /// 低于此长度的章节与后一章合并，避免碎片化调用。
-  static const int minChapterChars = 700;
+  static const int minChapterChars = TocDetector.minChapterChars;
 
-  static final RegExp chapterPattern = RegExp(
-    r'^[ \t\u3000]*(第[0-9０-９零一二三四五六七八九十百千两]+[章回节][^\n]{0,40}'
-    r'|(?:序章|楔子|引子|尾声|后记|番外)[^\n]{0,30}'
-    r'|(?:Chapter|CHAPTER)[ \t]+\d+[^\n]{0,40})[ \t\u3000]*$',
-    multiLine: true,
-  );
+  static RegExp get chapterPattern => TocDetector.chapterPattern;
+  static RegExp get volumePattern => TocDetector.volumePattern;
 
-  /// 卷标题：第X卷/部/篇/集、上中下卷、Volume N。
-  static final RegExp volumePattern = RegExp(
-    r'^[ \t\u3000]*(第[0-9０-９零一二三四五六七八九十百千两]+[卷部篇集][^\n]{0,30}'
-    r'|[上中下]卷[^\n]{0,20}'
-    r'|(?:Volume|VOLUME)[ \t]+\d+[^\n]{0,20})[ \t\u3000]*$',
-    multiLine: true,
-  );
+  static const TocDetector _detector = TocDetector();
 
   /// 只做统计，不保留文本，用于界面预览。
-  PlanSummary summarize(String text) {
-    final chars = text.replaceAll(RegExp(r'\s'), '').length;
-    final volumes = _splitVolumes(text);
-    var chapters = 0;
+  PlanSummary summarize(String text) => summarizeToc(_detector.detect(text));
+
+  /// 按目录与勾选范围统计。
+  PlanSummary summarizeToc(DeconstructToc toc, {Set<int>? selected}) {
+    final chapters = _chaptersOf(toc, selected);
+    var chars = 0;
     var blocks = 0;
-    for (final vol in volumes) {
-      final list = _splitChapters(vol.text);
-      chapters += list.length;
-      for (final c in list) {
-        blocks += (c.text.length / blockSize).ceil().clamp(1, 9999);
-      }
+    final volumes = <String>{};
+    for (final chapter in chapters) {
+      chars += chapter.chars;
+      blocks += chapter.blocks;
+      if (chapter.volume.isNotEmpty) volumes.add(chapter.volume);
     }
     return PlanSummary(
       chars: chars,
-      chapters: chapters,
-      volumes: volumes.length,
+      chapters: chapters.length,
+      volumes: volumes.isEmpty ? 1 : volumes.length,
       blocks: blocks,
       suggestedChunks: blocks.clamp(1, DeconstructOptions.maxChunks),
     );
   }
 
   /// 按选项拆分全文。
-  PreparedPlan prepare(String text, DeconstructOptions options) {
-    final summary = summarize(text);
-    final volumes = _splitVolumes(text);
+  PreparedPlan prepare(String text, DeconstructOptions options) =>
+      prepareToc(text, _detector.detect(text), options);
+
+  /// 已经算过目录时复用，避免大文件重复扫描。
+  PreparedPlan prepareToc(
+    String text,
+    DeconstructToc toc,
+    DeconstructOptions options,
+  ) {
+    final selected = options.hasSelection ? options.selectedChapters : null;
+    final chapters = _chaptersOf(toc, selected);
+    final summary = summarizeToc(toc, selected: selected);
 
     final blocks = <PlanSegment>[];
     final chapterTitles = <String>[];
+    final seenChapters = <String>{};
     final volumeTitles = <String>[];
     var order = 0;
 
-    for (final vol in volumes) {
-      if (vol.title.isNotEmpty && !volumeTitles.contains(vol.title)) {
-        volumeTitles.add(vol.title);
+    for (final chapter in chapters) {
+      if (chapter.title.isNotEmpty && seenChapters.add(chapter.title)) {
+        chapterTitles.add(chapter.title);
       }
-      for (final chapter in _splitChapters(vol.text)) {
-        if (!chapterTitles.contains(chapter.title)) {
-          chapterTitles.add(chapter.title);
+      if (chapter.volume.isNotEmpty && !volumeTitles.contains(chapter.volume)) {
+        volumeTitles.add(chapter.volume);
+      }
+
+      final body = text.substring(chapter.start, chapter.end).trim();
+      if (body.isEmpty) continue;
+      final pieces = _slice(body, blockSize);
+
+      for (var i = 0; i < pieces.length; i++) {
+        final piece = pieces[i];
+        final title = pieces.length == 1
+            ? chapter.title
+            : '${chapter.title}（${i + 1}/${pieces.length}）';
+
+        // 极短章节（转场、分隔）优先并进上一段，但绝不越过单段上限。
+        final last = blocks.isEmpty ? null : blocks.last;
+        if (pieces.length == 1 &&
+            chapter.chars < minChapterChars &&
+            last != null &&
+            last.volume == chapter.volume &&
+            last.text.length + piece.length + 2 <= blockSize) {
+          blocks[blocks.length - 1] = PlanSegment(
+            title: last.title,
+            text: '${last.text}\n\n$piece',
+            volume: last.volume,
+            order: last.order,
+          );
+          continue;
         }
-        final pieces = _slice(chapter.text, blockSize);
-        for (var i = 0; i < pieces.length; i++) {
-          blocks.add(PlanSegment(
-            title: pieces.length == 1
-                ? chapter.title
-                : '${chapter.title}（${i + 1}/${pieces.length}）',
-            text: pieces[i],
-            volume: vol.title,
-            order: order++,
-          ));
-        }
+
+        blocks.add(PlanSegment(
+          title: title,
+          text: piece,
+          volume: chapter.volume,
+          order: order++,
+        ));
       }
     }
 
@@ -155,7 +179,7 @@ class DeconstructPlanner {
         : _pickEven(blocks, target);
     picked.sort((a, b) => a.order.compareTo(b.order));
 
-    final covered = picked.fold<int>(0, (sum, e) => sum + e.text.length);
+    final coveredChars = picked.fold<int>(0, (sum, e) => sum + e.text.length);
     final titles = chapterTitles.where((t) => t.isNotEmpty).toList();
 
     return PreparedPlan(
@@ -167,86 +191,13 @@ class DeconstructPlanner {
               ? titles.join('、')
               : '${titles.take(120).join('、')} …（共 ${titles.length} 章）',
       volumeList: volumeTitles.join('、'),
-      coveredChars: covered,
+      coveredChars: coveredChars,
     );
   }
 
-  // ------------------------------------------------------------ 卷 / 章
-  List<_Volume> _splitVolumes(String text) {
-    final matches = volumePattern.allMatches(text).toList();
-    if (matches.isEmpty) return [_Volume('', text)];
-
-    final volumes = <_Volume>[];
-    // 首个卷标题之前可能有楔子或目录，作为「卷前」保留。
-    final head = text.substring(0, matches.first.start).trim();
-    if (head.length >= 300) volumes.add(_Volume('', head));
-
-    for (var i = 0; i < matches.length; i++) {
-      final start = matches[i].start;
-      final end = i + 1 < matches.length ? matches[i + 1].start : text.length;
-      final title = matches[i].group(0)!.trim();
-      final body = text.substring(start, end).trim();
-      // 目录里的「第一卷 xxx」只有标题没有正文，按正文长度过滤。
-      if (body.length - title.length < 300) continue;
-      volumes.add(_Volume(title, body));
-    }
-
-    if (volumes.isEmpty) return [ _Volume('', text) ];
-    // 只有一卷且没有卷前内容时，按「无分卷」处理。
-    if (volumes.length == 1 && volumes.first.title.isEmpty) return volumes;
-    return volumes;
-  }
-
-  List<_Chapter> _splitChapters(String text) {
-    final matches = chapterPattern.allMatches(text).toList();
-    final raw = <_Chapter>[];
-
-    if (matches.length >= 2) {
-      for (var i = 0; i < matches.length; i++) {
-        final start = matches[i].start;
-        final end = i + 1 < matches.length ? matches[i + 1].start : text.length;
-        final title = matches[i].group(0)!.trim();
-        final body = text.substring(start, end).trim();
-        if (body.length - title.length < 30) continue;
-        raw.add(_Chapter(title, body));
-      }
-    }
-
-    if (raw.isEmpty) {
-      // 没有章节标题：按空行聚合成块。
-      final buffer = StringBuffer();
-      var size = 0;
-      for (final paragraph in text.split(RegExp(r'\n{2,}'))) {
-        final para = paragraph.trim();
-        if (para.isEmpty) continue;
-        buffer.writeln(para);
-        size += para.length;
-        if (size >= blockSize) {
-          raw.add(_Chapter('未标章节', buffer.toString().trim()));
-          buffer.clear();
-          size = 0;
-        }
-      }
-      if (buffer.toString().trim().isNotEmpty) {
-        raw.add(_Chapter('未标章节', buffer.toString().trim()));
-      }
-      return raw;
-    }
-
-    // 合并过短的章节，减少无意义的模型调用。
-    final merged = <_Chapter>[];
-    for (final chapter in raw) {
-      if (merged.isNotEmpty && merged.last.text.length < minChapterChars) {
-        final last = merged.removeLast();
-        merged.add(_Chapter(
-          '${last.title} 起',
-          '${last.text}\n\n${chapter.text}',
-        ));
-      } else {
-        merged.add(chapter);
-      }
-    }
-    return merged;
+  static List<TocChapter> _chaptersOf(DeconstructToc toc, Set<int>? selected) {
+    if (selected == null) return toc.chapters;
+    return toc.chapters.where((c) => selected.contains(c.index)).toList();
   }
 
   /// 沿段落/句子边界把长文连续切成 ≤ [max] 的块，不丢中间内容。
@@ -324,16 +275,4 @@ class DeconstructPlanner {
     }
     return picked;
   }
-}
-
-class _Volume {
-  final String title;
-  final String text;
-  const _Volume(this.title, this.text);
-}
-
-class _Chapter {
-  final String title;
-  final String text;
-  const _Chapter(this.title, this.text);
 }

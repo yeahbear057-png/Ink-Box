@@ -8,6 +8,7 @@ import '../../data/models/book.dart';
 import '../../data/models/outline_node.dart';
 import '../../domain/kernel/creation_kernel.dart';
 import '../../providers/app_providers.dart';
+import '../common/page_header.dart';
 import '../../services/ai_service.dart';
 import 'outline_exporter.dart';
 
@@ -80,7 +81,8 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
                     initialValue: level,
                     decoration: const InputDecoration(labelText: '层级'),
                     items: OutlineLevel.values
-                        .map((l) => DropdownMenuItem(value: l, child: Text(l.label)))
+                        .map((l) =>
+                            DropdownMenuItem(value: l, child: Text(l.label)))
                         .toList(),
                     onChanged: (v) {
                       setDialogState(() {
@@ -100,7 +102,8 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
                         ...parents.map(
                           (p) => DropdownMenuItem<String?>(
                             value: p.id,
-                            child: Text(p.title, overflow: TextOverflow.ellipsis),
+                            child:
+                                Text(p.title, overflow: TextOverflow.ellipsis),
                           ),
                         ),
                       ],
@@ -121,8 +124,12 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('保存')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('取消')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('保存')),
             ],
           );
         },
@@ -155,7 +162,9 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
         title: const Text('删除节点'),
         content: Text('确定删除「${node.title}」及其子节点？'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
@@ -213,8 +222,8 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
       }
       await _loadNodes();
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('已生成 ${lines.length} 条${_genLevel.label}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('已生成 ${lines.length} 条${_genLevel.label}')));
       }
     } catch (e) {
       if (mounted) {
@@ -253,7 +262,8 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
           child: Text('${node.level.value + 1}',
               style: const TextStyle(color: MoxiapTheme.cinnabar)),
         ),
-        title: Text(node.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(node.title,
+            style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: node.content.isEmpty ? null : Text(node.content, maxLines: 2),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -334,18 +344,19 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
                       child: Text(level.label,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                              fontWeight: FontWeight.bold, color: MoxiapTheme.cinnabar)),
+                              fontWeight: FontWeight.bold,
+                              color: MoxiapTheme.cinnabar)),
                     ),
                     const SizedBox(height: 10),
-                    ..._nodes
-                        .where((n) => n.level == level)
-                        .map((n) => Card(
-                              child: ListTile(
-                                title: Text(n.title, maxLines: 2),
-                                subtitle: n.content.isEmpty ? null : Text(n.content, maxLines: 3),
-                                onTap: () => _showNodeDialog(existing: n),
-                              ),
-                            )),
+                    ..._nodes.where((n) => n.level == level).map((n) => Card(
+                          child: ListTile(
+                            title: Text(n.title, maxLines: 2),
+                            subtitle: n.content.isEmpty
+                                ? null
+                                : Text(n.content, maxLines: 3),
+                            onTap: () => _showNodeDialog(existing: n),
+                          ),
+                        )),
                   ],
                 ),
               ),
@@ -365,91 +376,118 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
   Widget build(BuildContext context) {
     final booksAsync = ref.watch(booksProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('大纲系统'),
-        actions: [
-          IconButton(
-            icon: Icon(_mindMap ? Icons.list : Icons.account_tree_outlined),
-            tooltip: _mindMap ? '列表视图' : '导图视图',
-            onPressed: () => setState(() => _mindMap = !_mindMap),
-          ),
-          PopupMenuButton<String>(
-            onSelected: _export,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'xmind', child: Text('导出 Xmind')),
-              PopupMenuItem(value: 'md', child: Text('导出 Markdown')),
-              PopupMenuItem(value: 'opml', child: Text('导出 OPML')),
-            ],
-          ),
-        ],
-      ),
-      body: booksAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('加载失败：$e')),
-        data: (books) {
-          if (books.isEmpty) {
-            return const Center(child: Text('请先在「书籍库」创建一本书'));
-          }
-          _book ??= books.first;
+      backgroundColor: MoxiapTheme.paper,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 860;
+          final hPad = wide ? 52.0 : 18.0;
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Card(
-                margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    children: [
-                      DropdownButtonFormField<String>(
-                        initialValue: _book!.id,
-                        decoration: const InputDecoration(labelText: '目标书籍'),
-                        items: books
-                            .map((b) => DropdownMenuItem(value: b.id, child: Text(b.title)))
-                            .toList(),
-                        onChanged: (id) async {
-                          setState(() => _book = books.firstWhere((b) => b.id == id));
-                          await _loadNodes();
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _premiseController,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: '故事梗概（用于 AI 生成）',
-                          hintText: '例如：一名废弃皇子获得星图传承，踏上复仇之路',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          DropdownButton<OutlineLevel>(
-                            value: _genLevel,
-                            items: OutlineLevel.values
-                                .map((l) => DropdownMenuItem(value: l, child: Text(l.label)))
-                                .toList(),
-                            onChanged: (v) =>
-                                setState(() => _genLevel = v ?? OutlineLevel.outline),
-                          ),
-                          const Spacer(),
-                          FilledButton.icon(
-                            onPressed: _busy ? null : _aiGenerate,
-                            icon: _busy
-                                ? const SizedBox(
-                                    height: 16,
-                                    width: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.auto_awesome),
-                            label: const Text('AI 生成'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(hPad, wide ? 38 : 22, hPad, 10),
+                child: PageHeader(
+                  wide: wide,
+                  title: '大纲',
+                  subtitle: '大纲 → 细纲 → 章节纲，可导出 Xmind / Markdown / OPML',
+                  actions: [
+                    IconButton(
+                      icon: Icon(
+                          _mindMap ? Icons.list : Icons.account_tree_outlined),
+                      tooltip: _mindMap ? '列表视图' : '导图视图',
+                      onPressed: () => setState(() => _mindMap = !_mindMap),
+                    ),
+                    PopupMenuButton<String>(
+                      onSelected: _export,
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'xmind', child: Text('导出 Xmind')),
+                        PopupMenuItem(value: 'md', child: Text('导出 Markdown')),
+                        PopupMenuItem(value: 'opml', child: Text('导出 OPML')),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               Expanded(
-                child: _mindMap ? _mindMapView() : _treeView(),
+                child: booksAsync.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (e, _) => Center(child: Text('加载失败：$e')),
+                  data: (books) {
+                    if (books.isEmpty) {
+                      return const Center(child: Text('请先在「作品」里创建一本书'));
+                    }
+                    _book ??= books.first;
+                    return Column(
+                      children: [
+                        Card(
+                          margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
+                                DropdownButtonFormField<String>(
+                                  initialValue: _book!.id,
+                                  decoration:
+                                      const InputDecoration(labelText: '目标书籍'),
+                                  items: books
+                                      .map((b) => DropdownMenuItem(
+                                          value: b.id, child: Text(b.title)))
+                                      .toList(),
+                                  onChanged: (id) async {
+                                    setState(() => _book =
+                                        books.firstWhere((b) => b.id == id));
+                                    await _loadNodes();
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _premiseController,
+                                  maxLines: 2,
+                                  decoration: const InputDecoration(
+                                    labelText: '故事梗概（用于 AI 生成）',
+                                    hintText: '例如：一名废弃皇子获得星图传承，踏上复仇之路',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    DropdownButton<OutlineLevel>(
+                                      value: _genLevel,
+                                      items: OutlineLevel.values
+                                          .map((l) => DropdownMenuItem(
+                                              value: l, child: Text(l.label)))
+                                          .toList(),
+                                      onChanged: (v) => setState(() =>
+                                          _genLevel =
+                                              v ?? OutlineLevel.outline),
+                                    ),
+                                    const Spacer(),
+                                    FilledButton.icon(
+                                      onPressed: _busy ? null : _aiGenerate,
+                                      icon: _busy
+                                          ? const SizedBox(
+                                              height: 16,
+                                              width: 16,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2),
+                                            )
+                                          : const Icon(Icons.auto_awesome),
+                                      label: const Text('AI 生成'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: _mindMap ? _mindMapView() : _treeView(),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ],
           );
