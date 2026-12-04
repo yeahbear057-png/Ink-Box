@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.1.5';
-  static const int buildNumber = 11;
+  static const String appVersion = '1.2.0';
+  static const int buildNumber = 12;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 2;
 
@@ -34,6 +34,7 @@ class AppConstants {
   static const String prefUpdateLastCheckAt = 'update_last_check_at';
 
   static const List<String> versionLog = [
+    '1.2.0 — 新增「市场」板块：内置起点、番茄、七猫、晋江等平台的畅销与热门榜单，可看排名、题材分布、字数与新书占比；拆书支持自定义分段数与按卷拆分，超长文本改为连续切块逐一分析，不再只取头尾；更新日志改为完整保留所有历史版本。',
     '1.1.5 — 修复拆书「全部片段提炼失败」：模型返回空正文时不再静默丢弃，会自动缩短原文并加大输出预算重试；全部分段失败时改用原文摘录直接汇总，不再因为一句笼统提示白跑一遍。失败原因现在会明确指出是输出被截断、思考链耗尽预算，还是上下文超限。',
     '1.1.4 — 修复拆书被「切断」的问题：拆解任务改为后台持续运行，切到书籍库、设定、大纲等板块不会中断，回来后进度和结果都在；完成时会有提示，也可点「停止」主动中止。',
     '1.1.3 — 更新清单增加到三路地址（raw / jsDelivr / GitHub API），前一个连不上会自动换下一个；网络不通时会明确列出试过的地址。',

@@ -1,8 +1,8 @@
 {
-  "version": "1.1.5",
-  "notes": "1.1.5 — 修复拆书「全部片段提炼失败」：模型返回空正文时不再静默丢弃，会自动缩短原文、加大输出预算重试；全部分段失败也会用原文摘录兜底汇总。失败原因会明确指出是输出被截断、思考链耗尽预算，还是上下文超限。",
+  "version": "1.2.0",
+  "notes": "1.2.0 — 新增「市场」板块：内置起点、番茄、七猫、晋江等平台的畅销与热门榜单，可看排名、题材分布、字数与新书占比；拆书支持自定义分段数与按卷拆分，超长文本改为连续切块逐一分析，不再只取头尾；更新日志改为完整保留所有历史版本。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.1.5/Moxiap-1.1.5-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.1.5/Moxiap-1.1.5-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.2.0/Moxiap-1.2.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.2.0/Moxiap-1.2.0-Setup-win-x64.exe"
   }
 }

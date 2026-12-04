@@ -8,6 +8,7 @@ import 'package:moxiap/data/app_repository.dart';
 import 'package:moxiap/data/models/ai_config.dart';
 import 'package:moxiap/data/models/deconstruction_source.dart';
 import 'package:moxiap/domain/deconstruct/deconstruction_models.dart';
+import 'package:moxiap/domain/deconstruct/deconstruction_options.dart';
 import 'package:moxiap/features/deconstruct/deconstruction_screen.dart';
 import 'package:moxiap/providers/app_providers.dart';
 import 'package:moxiap/providers/deconstruction_controller.dart';
@@ -57,6 +58,7 @@ class _FakeService extends DeconstructionService {
     required String sourceName,
     required AiConfig config,
     required String userId,
+    DeconstructOptions options = const DeconstructOptions(),
     void Function(String status, double progress)? onProgress,
     bool Function()? isCancelled,
   }) async {

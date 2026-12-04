@@ -241,6 +241,9 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
     final canDownload = state.phase == UpdatePhase.available &&
         (info?.downloadUrl?.isNotEmpty ?? false);
     final canInstall = state.phase == UpdatePhase.downloaded;
+    final serverNotes = (info?.notes ?? '').trim();
+    final showServerNotes = serverNotes.isNotEmpty &&
+        !AppConstants.versionLog.any((e) => e.trim() == serverNotes);
 
     return Scaffold(
       appBar: AppBar(title: const Text('版本更新记录')),
@@ -324,14 +327,116 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
-          Text('更新日志', style: theme.textTheme.titleMedium),
+          Row(
+            children: [
+              Text('更新日志', style: theme.textTheme.titleMedium),
+              const SizedBox(width: 8),
+              Text(
+                '共 ${AppConstants.versionLog.length} 个版本',
+                style: MoxiapTheme.caption(
+                  size: 11.5,
+                  spacing: .4,
+                  color: MoxiapTheme.inkFaint,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                info?.notes ?? AppConstants.versionLog.join('\n'),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 历史版本始终完整保留：服务端返回的 notes 只代表「这一次更新」，
+                  // 不能拿它顶替整份更新日志（会让人误以为历史记录丢了）。
+                  for (var i = 0; i < AppConstants.versionLog.length; i++)
+                    _VersionLogTile(
+                      entry: AppConstants.versionLog[i],
+                      current: i == 0,
+                    ),
+                  if (showServerNotes) ...[
+                    const Divider(height: 24),
+                    Text(
+                      '服务器补充说明',
+                      style: MoxiapTheme.caption(
+                        size: 11.5,
+                        spacing: .4,
+                        color: MoxiapTheme.inkFaint,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(serverNotes),
+                    const SizedBox(height: 8),
+                  ],
+                ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一条更新日志：版本号 + 说明，当前版本加一个「当前」标记。
+class _VersionLogTile extends StatelessWidget {
+  const _VersionLogTile({required this.entry, required this.current});
+
+  final String entry;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final split = entry.indexOf(' — ');
+    final version = split > 0 ? entry.substring(0, split) : '';
+    final body = split > 0 ? entry.substring(split + 3) : entry;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 58,
+            child: Text(
+              version,
+              style: MoxiapTheme.serif(
+                size: 12.5,
+                color: current ? MoxiapTheme.cinnabar : MoxiapTheme.inkSoft,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (current)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: MoxiapTheme.cinnabarTint,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                      child: Text(
+                        '当前版本',
+                        style: MoxiapTheme.caption(
+                          size: 10,
+                          spacing: .5,
+                          color: MoxiapTheme.cinnabarDeep,
+                        ),
+                      ),
+                    ),
+                  ),
+                Text(
+                  body,
+                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
+                ),
+              ],
             ),
           ),
         ],

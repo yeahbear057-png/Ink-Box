@@ -4,6 +4,7 @@ import '../data/models/ai_config.dart';
 import '../data/models/app_user.dart';
 import '../data/models/deconstruction_source.dart';
 import '../domain/deconstruct/deconstruction_models.dart';
+import '../domain/deconstruct/deconstruction_options.dart';
 import '../services/ai_service.dart';
 import '../services/deconstruction_service.dart';
 import '../services/deconstruction_store.dart';
@@ -30,6 +31,9 @@ class DeconstructionTask {
   final DateTime? startedAt;
   final DateTime? finishedAt;
 
+  /// 本次使用的拆分参数，重试时沿用。
+  final DeconstructOptions options;
+
   const DeconstructionTask({
     this.phase = DeconstructionPhase.idle,
     this.status = '',
@@ -40,6 +44,7 @@ class DeconstructionTask {
     this.modelName = '',
     this.startedAt,
     this.finishedAt,
+    this.options = const DeconstructOptions(),
   });
 
   bool get running => phase == DeconstructionPhase.running;
@@ -55,6 +60,7 @@ class DeconstructionTask {
     String? modelName,
     DateTime? startedAt,
     DateTime? finishedAt,
+    DeconstructOptions? options,
     bool clearResult = false,
     bool clearError = false,
   }) {
@@ -68,6 +74,7 @@ class DeconstructionTask {
       modelName: modelName ?? this.modelName,
       startedAt: startedAt ?? this.startedAt,
       finishedAt: finishedAt ?? this.finishedAt,
+      options: options ?? this.options,
     );
   }
 }
@@ -98,7 +105,11 @@ class DeconstructionController extends StateNotifier<DeconstructionTask> {
   bool _cancelRequested = false;
 
   /// 启动一次拆解。已有任务在跑时直接忽略，避免同一本书被拆两遍。
-  Future<void> start(ExtractedText source, {AiConfig? config}) async {
+  Future<void> start(
+    ExtractedText source, {
+    AiConfig? config,
+    DeconstructOptions options = const DeconstructOptions(),
+  }) async {
     if (state.running) return;
 
     final cfg = config ?? await _ref.read(defaultAiConfigProvider.future);
@@ -108,6 +119,7 @@ class DeconstructionController extends StateNotifier<DeconstructionTask> {
         status: '未配置模型',
         error: '请先在「设置 → AI 模型配置」中配置模型与 API Key。',
         source: source,
+        options: options,
       );
       return;
     }
@@ -120,6 +132,7 @@ class DeconstructionController extends StateNotifier<DeconstructionTask> {
       source: source,
       modelName: cfg.model,
       startedAt: DateTime.now(),
+      options: options,
     );
 
     // 取用户只为记账，读不到也不该拦住拆解（例如首次启动 DB 尚未就绪）。
@@ -137,6 +150,7 @@ class DeconstructionController extends StateNotifier<DeconstructionTask> {
             sourceName: source.sourceName,
             config: cfg,
             userId: user?.id ?? 'anonymous',
+            options: options,
             isCancelled: () => _cancelRequested,
             onProgress: (status, progress) {
               if (!mounted) return;
@@ -176,11 +190,11 @@ class DeconstructionController extends StateNotifier<DeconstructionTask> {
     }
   }
 
-  /// 用同一份原文重试（沿用当前 AI 配置）。
+  /// 用同一份原文、同一套拆分参数重试（沿用当前 AI 配置）。
   Future<void> retry() async {
     final source = state.source;
     if (source == null || state.running) return;
-    await start(source);
+    await start(source, options: state.options);
   }
 
   /// 主动中止：当前这一段请求会跑完，之后不再继续后续分段。

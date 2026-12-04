@@ -9,6 +9,7 @@ import '../../providers/deconstruction_controller.dart';
 import '../deconstruct/deconstruction_screen.dart';
 import '../generator/generator_screen.dart';
 import '../library/library_screen.dart';
+import '../market/market_screen.dart';
 import '../outline/outline_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -23,6 +24,7 @@ const List<_NavItem> _navItems = [
   _NavItem(Icons.person_search_outlined, '设定'),
   _NavItem(Icons.account_tree_outlined, '大纲'),
   _NavItem(Icons.auto_stories_outlined, '拆书'),
+  _NavItem(Icons.storefront_outlined, '市场'),
   _NavItem(Icons.settings_outlined, '设置'),
 ];
 
@@ -83,6 +85,7 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
       1 => const GeneratorScreen(),
       2 => const OutlineScreen(),
       3 => const DeconstructionScreen(),
+      4 => const MarketScreen(),
       _ => const SettingsScreen(),
     };
 

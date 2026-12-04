@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../data/models/deconstruction_source.dart';
 import '../../domain/deconstruct/deconstruction_models.dart';
+import '../../domain/deconstruct/deconstruction_options.dart';
+import '../../domain/deconstruct/deconstruction_planner.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/deconstruction_controller.dart';
 import '../../services/text_extract.dart';
@@ -145,48 +147,13 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
     }
 
     if (!mounted) return;
-    final chars = source.text.replaceAll(RegExp(r'\s'), '').length;
-    final proceed = await showDialog<bool>(
+    final options = await showDialog<DeconstructOptions>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('开始拆解'),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('来源：${source.sourceName}（${source.format}）'),
-            const SizedBox(height: 6),
-            Text('正文约 $chars 字，将按章节均匀抽样分段提炼，再汇总为结构化拆解。'),
-            const SizedBox(height: 10),
-            Text(
-              '提示：原文越长调用越多，单次可能在几分钟内完成；请确认当前模型支持长输出。',
-              style: MoxiapTheme.caption(size: 11.5, spacing: .4, color: MoxiapTheme.inkFaint),
-            ),
-            if ((source.warning ?? '').isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: MoxiapTheme.cinnabarTint,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: Text(
-                  source.warning!,
-                  style: const TextStyle(fontSize: 12, color: MoxiapTheme.cinnabarDeep, height: 1.5),
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('开始')),
-        ],
-      ),
+      builder: (_) => _StartDeconstructDialog(source: source),
     );
-    if (proceed != true) return;
+    if (options == null) return;
 
-    await _controller.start(source, config: config);
+    await _controller.start(source, config: config, options: options);
   }
 
   Future<void> _openHistory(DeconstructionResult r) async {
@@ -310,6 +277,240 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ 开始拆解
+/// 开始前的拆分设置：自动 / 自定义段数 / 按卷。
+///
+/// 大文件不再只取头尾——全文会沿段落边界连续切成 ≤3600 字的块，
+/// 段数给足就能逐段分析；段数不够时界面会明确写出「只覆盖多少」。
+class _StartDeconstructDialog extends StatefulWidget {
+  const _StartDeconstructDialog({required this.source});
+
+  final ExtractedText source;
+
+  @override
+  State<_StartDeconstructDialog> createState() => _StartDeconstructDialogState();
+}
+
+class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
+  static const DeconstructPlanner _planner = DeconstructPlanner();
+
+  late final PlanSummary _summary;
+  DeconstructSplitMode _mode = DeconstructSplitMode.auto;
+  int _chunks = 12;
+
+  @override
+  void initState() {
+    super.initState();
+    _summary = _planner.summarize(widget.source.text);
+    _chunks = _initialChunks(_summary);
+  }
+
+  static int _initialChunks(PlanSummary summary) {
+    if (summary.suggestedChunks <= 12) return 12;
+    for (final preset in DeconstructOptions.presets) {
+      if (preset >= summary.suggestedChunks) return preset;
+    }
+    return DeconstructOptions.maxChunks;
+  }
+
+  int get _target => switch (_mode) {
+        DeconstructSplitMode.auto =>
+          _summary.blocks.clamp(1, DeconstructPlanner.autoChunks),
+        _ => _chunks.clamp(DeconstructOptions.minChunks, DeconstructOptions.maxChunks),
+      };
+
+  String get _hint {
+    final blocks = _summary.blocks;
+    final target = _target;
+    switch (_mode) {
+      case DeconstructSplitMode.auto:
+        return '按章节均匀抽样，最多 ${DeconstructPlanner.autoChunks} 段；'
+            '适合先快速摸清全书结构。原文越长，抽到的比例越低。';
+      case DeconstructSplitMode.byVolume:
+        if (_summary.volumes <= 1) {
+          return '没有识别到「第X卷 / 第X部 / 上卷」这类卷标题，'
+              '会退化为按段数均匀抽取。';
+        }
+        return '识别到 ${_summary.volumes} 卷，段数按各卷字数分配、每卷至少 1 段，'
+            '保证每一卷都被分析到。';
+      case DeconstructSplitMode.byCount:
+        if (blocks > target) {
+          return '全文按 ${DeconstructPlanner.blockSize} 字连续切成 $blocks 段，'
+              '当前取 $target 段（约 ${_amount(target * DeconstructPlanner.blockSize)}，'
+              '占全文 ${(target / blocks * 100).round()}%）。'
+              '把段数调到 $blocks 即可逐段覆盖全文。';
+        }
+        return '全文按 ${DeconstructPlanner.blockSize} 字连续切成 $blocks 段，本次全部覆盖，'
+            '每一段都会单独提炼。';
+    }
+  }
+
+  static String _amount(int chars) {
+    if (chars >= 10000) return '${(chars / 10000).toStringAsFixed(1)} 万字';
+    return '$chars 字';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final dialogWidth = width < 600 ? width * .86 : 560.0;
+    final blocks = _summary.blocks;
+
+    return AlertDialog(
+      title: const Text('开始拆解'),
+      content: SizedBox(
+        width: dialogWidth,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('来源：${widget.source.sourceName}（${widget.source.format}）'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _FactChip('全文 ${_amount(_summary.chars)}'),
+                  _FactChip('${_summary.chapters} 章'),
+                  if (_summary.volumes > 1) _FactChip('${_summary.volumes} 卷'),
+                  _FactChip('可切 $blocks 段'),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                '拆分方式',
+                style: MoxiapTheme.caption(size: 11.5, spacing: 1.2, color: MoxiapTheme.inkFaint),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final mode in DeconstructSplitMode.values)
+                    ChoiceChip(
+                      label: Text(mode.label),
+                      selected: _mode == mode,
+                      onSelected: (_) => setState(() => _mode = mode),
+                    ),
+                ],
+              ),
+              if (_mode != DeconstructSplitMode.auto) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '分段数',
+                  style: MoxiapTheme.caption(
+                    size: 11.5,
+                    spacing: 1.2,
+                    color: MoxiapTheme.inkFaint,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final preset in DeconstructOptions.presets)
+                      ChoiceChip(
+                        label: Text('$preset'),
+                        selected: _chunks == preset,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _chunks = preset),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: MoxiapTheme.cinnabarTint.withValues(alpha: .55),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Text(
+                  _hint,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.55,
+                    color: MoxiapTheme.inkSoft,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '本次约调用模型 ${_target + 1} 次（分段 $_target 次 + 汇总 1 次），'
+                '段数越多耗时越长。',
+                style: MoxiapTheme.caption(
+                  size: 11.5,
+                  spacing: .4,
+                  color: MoxiapTheme.inkFaint,
+                ),
+              ),
+              if ((widget.source.warning ?? '').isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: MoxiapTheme.cinnabarTint,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(
+                    widget.source.warning!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: MoxiapTheme.cinnabarDeep,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            DeconstructOptions(
+              mode: _mode,
+              chunks: _mode == DeconstructSplitMode.auto ? 12 : _chunks,
+            ),
+          ),
+          child: const Text('开始拆解'),
+        ),
+      ],
+    );
+  }
+}
+
+class _FactChip extends StatelessWidget {
+  const _FactChip(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: MoxiapTheme.paperCardSoft,
+        border: Border.all(color: MoxiapTheme.paperLine),
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 11.5, color: MoxiapTheme.inkMuted),
       ),
     );
   }

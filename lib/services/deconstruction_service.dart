@@ -4,6 +4,8 @@ import 'package:uuid/uuid.dart';
 
 import '../data/models/ai_config.dart';
 import '../domain/deconstruct/deconstruction_models.dart';
+import '../domain/deconstruct/deconstruction_options.dart';
+import '../domain/deconstruct/deconstruction_planner.dart';
 import '../domain/deconstruct/deconstruction_prompts.dart';
 import 'ai_service.dart';
 import 'deconstruction_store.dart';
@@ -16,39 +18,26 @@ class DeconstructionCancelled implements Exception {
   String toString() => '拆解已取消';
 }
 
-/// 拆书流程编排：切章 → 采样 → 逐段提炼 → 汇总为结构化结果 → 归档。
+/// 拆书流程编排：分卷切章 → 连续切块 → 逐段提炼 → 汇总为结构化结果 → 归档。
 class DeconstructionService {
-  DeconstructionService(this._ai, {DeconstructionStore? store})
-      : _store = store ?? DeconstructionStore();
+  DeconstructionService(this._ai, {DeconstructionStore? store, DeconstructPlanner? planner})
+      : _store = store ?? DeconstructionStore(),
+        _planner = planner ?? const DeconstructPlanner();
 
   final AiService _ai;
   final DeconstructionStore _store;
+  final DeconstructPlanner _planner;
   final Uuid _uuid = const Uuid();
 
-  /// 单段送给模型的原文上限（字）。
-  ///
-  /// 3600 字（约 4k token）是为了兼容上下文较小的模型：4500 字加 3000 输出
-  /// 很容易撞到 8k 上下文的顶，服务端会返回空正文。
-  static const int chunkSize = 3600;
-
-  /// 最多读多少段：超出时按均匀采样，兼顾开头与结尾。
-  static const int maxChunks = 12;
-
-  /// 低于此长度的章节与下一章合并，避免碎片化调用。
-  static const int minChapterChars = 700;
-
-  static final RegExp _chapterPattern = RegExp(
-    r'^[ \t\u3000]*(第[0-9０-９零一二三四五六七八九十百千两]+[章回节卷部篇][^\n]{0,40}'
-    r'|(?:序章|楔子|引子|尾声|后记|番外)[^\n]{0,30}'
-    r'|(?:Chapter|CHAPTER)[ \t]+\d+[^\n]{0,40})[ \t\u3000]*$',
-    multiLine: true,
-  );
+  /// 单段送给模型的原文上限（字），与 [DeconstructPlanner.blockSize] 一致。
+  static const int chunkSize = DeconstructPlanner.blockSize;
 
   Future<DeconstructionResult> analyze({
     required String text,
     required String sourceName,
     required AiConfig config,
     required String userId,
+    DeconstructOptions options = const DeconstructOptions(),
     void Function(String status, double progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
@@ -61,25 +50,31 @@ class DeconstructionService {
       if (isCancelled?.call() ?? false) throw const DeconstructionCancelled();
     }
 
-    onProgress?.call('切分章节', .06);
-    final prepared = _prepare(cleaned);
+    onProgress?.call('识别分卷与章节', .06);
+    final prepared = _planner.prepare(cleaned, options);
     final chunks = prepared.chunks;
     if (chunks.isEmpty) throw AiException('未能读出正文内容，请确认文件不是纯图片或加密文档。');
 
+    final summary = prepared.summary;
     final notes = <String>[];
     final failures = <String>[];
+
+    // 段数越多，单段笔记越短，避免汇总请求本身超上下文。
+    final perNote = (7200 / chunks.length).clamp(280, 700).toInt();
+
     for (var i = 0; i < chunks.length; i++) {
       ensureNotCancelled();
       final chunk = chunks[i];
       final progress = .10 + (.62 * i / chunks.length);
-      onProgress?.call('提炼第 ${i + 1}/${chunks.length} 段 · ${chunk.title}', progress);
+      final where = chunk.volume.isEmpty ? chunk.title : '${chunk.volume} · ${chunk.title}';
+      onProgress?.call('提炼第 ${i + 1}/${chunks.length} 段 · $where', progress);
 
       String? note;
       String? lastError;
       // 两轮：首轮正常请求；若空正文或被截断，缩短原文并加大输出预算再来一次。
       // 思考型模型（部分混元 / DeepSeek R1）首轮常把预算全用在思维链上。
       for (var attempt = 0; attempt < 2 && note == null; attempt++) {
-        // 首轮 4500 字 + 3000 输出；重试压到 1800 字 + 4000 输出，
+        // 首轮 3600 字 + 3000 输出；重试压到 1800 字 + 4000 输出，
         // 兼顾「思考链吃预算」和「上下文超限」两种失败。
         final budget = attempt == 0 ? 3000 : 4000;
         final body = attempt == 0 ? chunk.text : _clampMiddle(chunk.text, 1800);
@@ -87,7 +82,7 @@ class DeconstructionService {
           bookTitle: sourceName,
           index: i + 1,
           total: chunks.length,
-          chapterHint: chunk.title,
+          chapterHint: where,
           text: body,
         );
         if (attempt > 0) {
@@ -115,13 +110,12 @@ class DeconstructionService {
         }
         ensureNotCancelled();
         if (note == null && attempt == 0) {
-          onProgress?.call('第 ${i + 1} 段返回异常，正在重试 · ${chunk.title}', progress);
+          onProgress?.call('第 ${i + 1} 段返回异常，正在重试 · $where', progress);
         }
       }
 
       if (note != null) {
-        // 每段笔记压到 700 字：12 段合计约 8k 字，避免汇总请求本身超上下文。
-        notes.add('· 第 ${i + 1} 段（${chunk.title}）\n${_clamp(note, 700)}');
+        notes.add('· 第 ${i + 1} 段（$where）\n${_clamp(note, perNote)}');
       } else {
         failures.add('第 ${i + 1} 段：${lastError ?? '未知原因'}');
       }
@@ -140,14 +134,16 @@ class DeconstructionService {
       onProgress?.call('汇总人物、主线与时间线', .76);
     }
 
+    final tight = chunks.length > 16;
     final prompt = DeconstructionPrompts.finalAnalysis(
       bookTitle: sourceName,
       sourceName: sourceName,
-      totalChars: prepared.charCount,
+      totalChars: summary.chars,
       chapterList: prepared.chapterList,
+      volumeList: prepared.volumeList,
       notes: notes.join('\n\n'),
-      opening: _clamp(cleaned, 1200),
-      ending: _tail(cleaned, 800),
+      opening: _clamp(cleaned, tight ? 600 : 1200),
+      ending: _tail(cleaned, tight ? 400 : 800),
       chunkCount: chunks.length,
     );
 
@@ -191,7 +187,7 @@ class DeconstructionService {
       json,
       id: _uuid.v4(),
       sourceName: sourceName,
-      sourceChars: prepared.charCount,
+      sourceChars: summary.chars,
       createdAt: DateTime.now(),
     );
     if (result.isEmpty) {
@@ -263,7 +259,7 @@ class DeconstructionService {
   }
 
   /// 分段全部失败时的兜底材料：取每段的头尾原文，直接交给汇总阶段。
-  List<String> _fallbackNotes(List<_Segment> chunks) {
+  List<String> _fallbackNotes(List<PlanSegment> chunks) {
     final picked = chunks.length <= 6
         ? chunks
         : [
@@ -274,93 +270,6 @@ class DeconstructionService {
       for (var i = 0; i < picked.length; i++)
         '· 摘录 ${i + 1}（${picked[i].title}）\n${_clampMiddle(picked[i].text, 600)}',
     ];
-  }
-
-  // ------------------------------------------------------------ 文本预处理
-  _Prepared _prepare(String text) {
-    final charCount = text.replaceAll(RegExp(r'\s'), '').length;
-    final matches = _chapterPattern.allMatches(text).toList();
-
-    final rawSegments = <_Segment>[];
-    if (matches.length >= 2) {
-      for (var i = 0; i < matches.length; i++) {
-        final start = matches[i].start;
-        final end = i + 1 < matches.length ? matches[i + 1].start : text.length;
-        final title = matches[i].group(0)!.trim();
-        final body = text.substring(start, end).trim();
-        // 目录页里「第一章 xxx」往往只有标题没有正文，这里按正文长度过滤掉。
-        if (body.trim().length - title.length < 30) continue;
-        rawSegments.add(_Segment(title: title, text: body));
-      }
-    }
-
-    if (rawSegments.isEmpty) {
-      // 没有章节标题：按空行聚合成块。
-      final buffer = StringBuffer();
-      var size = 0;
-      for (final paragraph in text.split(RegExp(r'\n{2,}'))) {
-        final para = paragraph.trim();
-        if (para.isEmpty) continue;
-        buffer.writeln(para);
-        size += para.length;
-        if (size >= chunkSize) {
-          rawSegments.add(_Segment(title: '未标章节', text: buffer.toString().trim()));
-          buffer.clear();
-          size = 0;
-        }
-      }
-      if (buffer.toString().trim().isNotEmpty) {
-        rawSegments.add(_Segment(title: '未标章节', text: buffer.toString().trim()));
-      }
-    } else {
-      // 合并过短的章节，减少无意义的模型调用。
-      final merged = <_Segment>[];
-      for (final seg in rawSegments) {
-        if (merged.isNotEmpty && merged.last.text.length < minChapterChars) {
-          final last = merged.removeLast();
-          merged.add(_Segment(
-            title: '${last.title} 起',
-            text: '${last.text}\n\n${seg.text}',
-          ));
-        } else {
-          merged.add(seg);
-        }
-      }
-      rawSegments
-        ..clear()
-        ..addAll(merged);
-    }
-
-    final selected = _sample(rawSegments);
-    final chunks = selected
-        .map((s) => _Segment(title: s.title, text: _clampMiddle(s.text, chunkSize)))
-        .toList(growable: false);
-
-    final titles = rawSegments.map((s) => s.title).where((t) => t != '未标章节').toList();
-    final chapterList = titles.isEmpty
-        ? ''
-        : titles.length <= 120
-            ? titles.join('、')
-            : '${titles.take(120).join('、')} …（共 ${titles.length} 章）';
-
-    return _Prepared(
-      chunks: chunks,
-      chapterList: chapterList,
-      charCount: charCount,
-      totalChapters: titles.length,
-      sampled: chunks.length,
-    );
-  }
-
-  /// 均匀采样：始终保留首尾段，中间等距抽取。
-  List<_Segment> _sample(List<_Segment> segments) {
-    if (segments.length <= maxChunks) return segments;
-    final picked = <_Segment>[];
-    for (var i = 0; i < maxChunks; i++) {
-      final idx = (i * (segments.length - 1) / (maxChunks - 1)).round();
-      picked.add(segments[idx]);
-    }
-    return picked;
   }
 
   static String _clamp(String text, int max) =>
@@ -415,26 +324,4 @@ class DeconstructionService {
     } catch (_) {}
     return null;
   }
-}
-
-class _Segment {
-  final String title;
-  final String text;
-  const _Segment({required this.title, required this.text});
-}
-
-class _Prepared {
-  final List<_Segment> chunks;
-  final String chapterList;
-  final int charCount;
-  final int totalChapters;
-  final int sampled;
-
-  const _Prepared({
-    required this.chunks,
-    required this.chapterList,
-    required this.charCount,
-    required this.totalChapters,
-    required this.sampled,
-  });
 }

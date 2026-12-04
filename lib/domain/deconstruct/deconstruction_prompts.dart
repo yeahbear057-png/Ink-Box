@@ -50,6 +50,7 @@ class DeconstructionPrompts {
     required String sourceName,
     required int totalChars,
     required String chapterList,
+    String volumeList = '',
     required String notes,
     required String opening,
     required String ending,
@@ -58,7 +59,9 @@ class DeconstructionPrompts {
       '请基于下列材料，对《$bookTitle》做一次完整的拆书分析。\n'
       '【来源文件】$sourceName\n'
       '【全文字数】约 $totalChars 字\n'
-      '【章节清单】\n${chapterList.isEmpty ? '（原文未标章节）' : chapterList}\n\n'
+      '【章节清单】\n${chapterList.isEmpty ? '（原文未标章节）' : chapterList}\n'
+      '${volumeList.isEmpty ? '' : '【分卷结构】$volumeList\n'}'
+      '\n'
       '【分段提炼笔记（共 $chunkCount 段）】\n$notes\n\n'
       '【开头原文样本】\n$opening\n\n'
       '【结尾原文样本】\n$ending\n\n'
