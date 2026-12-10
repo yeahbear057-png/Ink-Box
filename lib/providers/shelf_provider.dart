@@ -7,6 +7,7 @@ import '../domain/market/market_models.dart';
 import '../domain/shelf/shelf_models.dart';
 import '../services/shelf_reader_store.dart';
 import '../services/shelf_store.dart';
+import 'app_providers.dart';
 
 final shelfStoreProvider = Provider<ShelfStore>((ref) => ShelfStore());
 
@@ -38,23 +39,29 @@ class ShelfState {
   List<ShelfBook> get marketBooks => books.where((b) => b.fromMarket).toList();
 }
 
-final shelfProvider = StateNotifierProvider<ShelfController, ShelfState>(
-  (ref) => ShelfController(ref),
-);
+/// 书架按账号隔离：切换账号时 controller 会重新创建并从该账号的数据加载。
+final shelfProvider = StateNotifierProvider<ShelfController, ShelfState>((ref) {
+  final userId = ref.watch(currentUserIdProvider) ?? 'anonymous';
+  return ShelfController(ref, userId);
+});
 
 class ShelfController extends StateNotifier<ShelfState> {
-  ShelfController(this._ref) : super(const ShelfState()) {
+  ShelfController(this._ref, this.userId) : super(const ShelfState()) {
+    // 依赖（当前账号）变化时 Riverpod 会重建 controller，
+    // 这里先把 store 固定住，避免异步回来时 ref 已随旧 controller 销毁。
+    _store = _ref.read(shelfStoreProvider);
     _load();
   }
 
   final Ref _ref;
+  final String userId;
+  late final ShelfStore _store;
   final Uuid _uuid = const Uuid();
 
-  ShelfStore get _store => _ref.read(shelfStoreProvider);
-
   Future<void> _load() async {
-    final books = await _store.loadBooks();
-    final accounts = await _store.loadAccounts();
+    final books = await _store.loadBooks(userId);
+    if (!mounted) return;
+    final accounts = await _store.loadAccounts(userId);
     if (!mounted) return;
     state = ShelfState(books: books, accounts: accounts, loading: false);
   }
@@ -84,7 +91,7 @@ class ShelfController extends StateNotifier<ShelfState> {
         if (item.platformId != platformId) item,
       record,
     ];
-    await _store.saveAccounts(accounts);
+    await _store.saveAccounts(userId, accounts);
     if (mounted)
       state = ShelfState(
         books: state.books,
@@ -97,7 +104,7 @@ class ShelfController extends StateNotifier<ShelfState> {
   Future<void> revoke(String platformId) async {
     final accounts =
         state.accounts.where((a) => a.platformId != platformId).toList();
-    await _store.saveAccounts(accounts);
+    await _store.saveAccounts(userId, accounts);
     if (!mounted) return;
     state = ShelfState(books: state.books, accounts: accounts, loading: false);
   }
@@ -174,14 +181,14 @@ class ShelfController extends StateNotifier<ShelfState> {
   Future<void> remove(ShelfBook book) async {
     await _store.deleteText(book);
     // 书签与阅读进度跟着书一起清掉，避免下次导入同名书串进度。
-    await ShelfReaderStore().clear(book.id);
+    await ShelfReaderStore().clear(userId, book.id);
     await _persist(state.books.where((b) => b.id != book.id).toList());
   }
 
   Future<String?> readText(ShelfBook book) => _store.readText(book);
 
   Future<void> _persist(List<ShelfBook> books) async {
-    await _store.saveBooks(books);
+    await _store.saveBooks(userId, books);
     if (!mounted) return;
     state = ShelfState(books: books, accounts: state.accounts, loading: false);
   }

@@ -49,7 +49,8 @@ class UpdateCheckResult {
   /// 失败原因或成功时的提醒（例如服务器没给当前平台的下载地址）。
   final String? detail;
 
-  const UpdateCheckResult({required this.status, required this.info, this.detail});
+  const UpdateCheckResult(
+      {required this.status, required this.info, this.detail});
 
   bool get ok => status == UpdateCheckStatus.ok;
 }
@@ -98,9 +99,8 @@ class UpdateService {
       final result = await _checkOne(base);
       if (result.ok) return result;
       lastFailure = result;
-      firstBadResponse ??= result.status == UpdateCheckStatus.badResponse
-          ? result
-          : null;
+      firstBadResponse ??=
+          result.status == UpdateCheckStatus.badResponse ? result : null;
     }
 
     final chosen = firstBadResponse ?? lastFailure!;
@@ -137,7 +137,8 @@ class UpdateService {
     try {
       response = await _client.get(uri).timeout(const Duration(seconds: 10));
     } on TimeoutException {
-      return _failure(UpdateCheckStatus.unreachable, '请求超时（10 秒），${uri.host} 无响应');
+      return _failure(
+          UpdateCheckStatus.unreachable, '请求超时（10 秒），${uri.host} 无响应');
     } on SocketException catch (e) {
       return _failure(
         UpdateCheckStatus.unreachable,

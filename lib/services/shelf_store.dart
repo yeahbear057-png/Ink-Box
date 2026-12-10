@@ -12,12 +12,41 @@ import '../domain/shelf/shelf_models.dart';
 /// 书架是「读者的收藏」，和作者的作品库分开：元数据落在
 /// SharedPreferences，导入的正文写到应用目录下，避免把几十万字塞进偏好设置。
 class ShelfStore {
-  static const String _booksKey = 'shelf_books_v1';
-  static const String _accountsKey = 'shelf_accounts_v1';
+  static const String _booksPrefix = 'shelf_books_v2_';
+  static const String _accountsPrefix = 'shelf_accounts_v2_';
 
-  Future<List<ShelfBook>> loadBooks() async {
+  /// 升级前的全局 key：只允许最早使用本机的一个账号继承。
+  static const String _legacyBooksKey = 'shelf_books_v1';
+  static const String _legacyAccountsKey = 'shelf_accounts_v1';
+  static const String _scopeMarker = 'shelf_scope_owner_v1';
+
+  /// 第一个调用者继承旧版全局书架，之后其他账号从空书架开始。
+  Future<String?> _legacyOwner(String userId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_booksKey);
+    final marker = prefs.getString(_scopeMarker);
+    if (marker != null) return marker;
+    final legacy =
+        prefs.getString(_legacyBooksKey) ?? prefs.getString(_legacyAccountsKey);
+    if (legacy == null || legacy.isEmpty) return null;
+    await prefs.setString(_scopeMarker, userId);
+    return userId;
+  }
+
+  String _booksKey(String userId) => '$_booksPrefix$userId';
+  String _accountsKey(String userId) => '$_accountsPrefix$userId';
+
+  Future<List<ShelfBook>> loadBooks(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    var raw = prefs.getString(_booksKey(userId));
+
+    // 旧版全局书架：迁移给第一个使用新版的账号。
+    if (raw == null) {
+      final owner = await _legacyOwner(userId);
+      if (owner == userId) {
+        raw = prefs.getString(_legacyBooksKey);
+        if (raw != null) await prefs.setString(_booksKey(userId), raw);
+      }
+    }
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -33,17 +62,24 @@ class ShelfStore {
     }
   }
 
-  Future<void> saveBooks(List<ShelfBook> books) async {
+  Future<void> saveBooks(String userId, List<ShelfBook> books) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _booksKey,
+      _booksKey(userId),
       jsonEncode([for (final b in books) b.toMap()]),
     );
   }
 
-  Future<List<ShelfAccount>> loadAccounts() async {
+  Future<List<ShelfAccount>> loadAccounts(String userId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_accountsKey);
+    var raw = prefs.getString(_accountsKey(userId));
+    if (raw == null) {
+      final owner = await _legacyOwner(userId);
+      if (owner == userId) {
+        raw = prefs.getString(_legacyAccountsKey);
+        if (raw != null) await prefs.setString(_accountsKey(userId), raw);
+      }
+    }
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -57,10 +93,10 @@ class ShelfStore {
     }
   }
 
-  Future<void> saveAccounts(List<ShelfAccount> accounts) async {
+  Future<void> saveAccounts(String userId, List<ShelfAccount> accounts) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _accountsKey,
+      _accountsKey(userId),
       jsonEncode([for (final a in accounts) a.toMap()]),
     );
   }

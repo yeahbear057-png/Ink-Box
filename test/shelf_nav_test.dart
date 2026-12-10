@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moxiap/core/constants.dart';
 import 'package:moxiap/data/models/deconstruction_source.dart';
 import 'package:moxiap/domain/market/market_models.dart';
+import 'package:moxiap/domain/shelf/shelf_bookmark.dart';
 import 'package:moxiap/domain/shelf/shelf_models.dart';
 import 'package:moxiap/providers/nav_order_provider.dart';
 import 'package:moxiap/providers/shelf_provider.dart';
+import 'package:moxiap/services/shelf_reader_store.dart';
+import 'package:moxiap/services/shelf_store.dart';
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 MarketPlatform get _qidian => MarketCatalog.platformById('qidian')!;
@@ -122,6 +126,70 @@ void main() {
     expect(second.id, first.id);
     expect(container.read(shelfProvider).books.length, 1);
     expect(second.chars, greaterThan(first.chars));
+  });
+
+  test('书架与书签按账号隔离，旧数据只由第一个账号继承', () async {
+    final store = ShelfStore();
+    final mine = ShelfBook.fromMarket(
+      _book,
+      _qidian,
+      id: 'm1',
+      addedAt: DateTime(2026, 12, 10),
+    );
+    final other = ShelfBook.fromMarket(
+      const MarketBook(rank: 2, title: '别人的书', author: '某人'),
+      _qidian,
+      id: 'm2',
+      addedAt: DateTime(2026, 12, 10),
+    );
+
+    await store.saveBooks('u1', [mine]);
+    await store.saveBooks('u2', [other]);
+    expect((await store.loadBooks('u1')).single.title, '玄鉴仙族');
+    expect((await store.loadBooks('u2')).single.title, '别人的书');
+    expect(await store.loadBooks('u3'), isEmpty);
+
+    // 旧版全局书架：只有第一个读到它的账号能继承。
+    final prefs = await SharedPreferences.getInstance();
+    final legacy = ShelfBook.fromMarket(
+      _book,
+      _qidian,
+      id: 'legacy',
+      addedAt: DateTime(2026, 12, 9),
+    );
+    await prefs.setString('shelf_books_v1', jsonEncode([legacy.toMap()]));
+    expect((await store.loadBooks('u4')).single.id, 'legacy');
+    expect(await store.loadBooks('u5'), isEmpty);
+
+    // 书签/进度同样按账号分开。
+    final reader = ShelfReaderStore();
+    final markA = ShelfBookmark(
+      id: 'a',
+      bookId: 'b1',
+      chapterIndex: 1,
+      chapterTitle: '第2章',
+      createdAt: 1,
+    );
+    final markB = ShelfBookmark(
+      id: 'b',
+      bookId: 'b1',
+      chapterIndex: 2,
+      chapterTitle: '第3章',
+      createdAt: 2,
+    );
+    await reader.saveBookmarks('u1', 'b1', [markA]);
+    await reader.saveBookmarks('u2', 'b1', [markB]);
+    await reader.saveProgress('u1', 'b1', 1);
+    await reader.saveProgress('u2', 'b1', 2);
+
+    expect((await reader.loadBookmarks('u1', 'b1')).single.id, 'a');
+    expect((await reader.loadBookmarks('u2', 'b1')).single.id, 'b');
+    expect(await reader.loadProgress('u1', 'b1'), 1);
+    expect(await reader.loadProgress('u2', 'b1'), 2);
+
+    await reader.clear('u1', 'b1');
+    expect(await reader.loadBookmarks('u1', 'b1'), isEmpty);
+    expect((await reader.loadBookmarks('u2', 'b1')).single.id, 'b');
   });
 
   test('导航顺序会过滤未知入口并补齐缺失入口', () {

@@ -1,8 +1,8 @@
 {
-  "version": "1.4.1.0.0",
-  "notes": "1.4.1.0.0 — 移除内置初始账号，首次启动创建自己的管理员；书架目录支持「正文」前缀并显示章节名；码字界面支持字号、行距、背景、字体与首行缩进；版本页新增安卓下载二维码。",
+  "version": "1.4.2.0.0",
+  "notes": "1.4.2.0.0 — 账号数据隔离：作品、拆书档案、书架收藏、书签与阅读进度、AI 配置都只属于当前账号，其他账号不可见；升级时旧数据归到最早创建的账号。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.1.0.0/Moxiap-1.4.1.0.0-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.1.0.0/Moxiap-1.4.1.0.0-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.2.0.0/Moxiap-1.4.2.0.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.2.0.0/Moxiap-1.4.2.0.0-Setup-win-x64.exe"
   }
 }

@@ -87,10 +87,12 @@ final deconstructionStoreProvider = Provider<DeconstructionStore>(
   (ref) => DeconstructionStore(),
 );
 
-/// 历史档案，任务完成后 invalidate 即可刷新。
+/// 历史档案按账号隔离，任务完成后 invalidate 即可刷新。
 final deconstructionHistoryProvider =
     FutureProvider<List<DeconstructionResult>>((ref) async {
-  return ref.watch(deconstructionStoreProvider).list();
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(deconstructionStoreProvider).list(userId: userId);
 });
 
 final deconstructionControllerProvider =

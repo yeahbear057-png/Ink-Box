@@ -25,49 +25,61 @@ class DeconstructionExporter {
         _leaf('文风', r.style),
         if (r.sellingPoints.isNotEmpty)
           _Node('核心卖点', r.sellingPoints.map((e) => _Node(e)).toList()),
-        if (r.themes.isNotEmpty) _Node('主题母题', r.themes.map((e) => _Node(e)).toList()),
+        if (r.themes.isNotEmpty)
+          _Node('主题母题', r.themes.map((e) => _Node(e)).toList()),
       ]),
-      _Node('人物图谱', r.characters.map((c) {
-        return _Node(
-          c.role.isEmpty ? c.name : '${c.name}（${c.role}）',
-          [
-            _leaf('身份', c.identity),
-            _leaf('性格', c.personality),
-            _leaf('背景', c.background),
-            _leaf('经历与弧线', c.arc),
-            _leaf('动机与恐惧', c.motivation),
-            _leaf('首次出场', c.firstAppear),
-            _leaf('结局', c.ending),
-            if (c.relations.isNotEmpty)
-              _Node('人物关系', c.relations.map((e) => _Node(e)).toList()),
-          ],
-        );
-      }).toList()),
-      _Node('故事主线', r.mainPlot.map((t) {
-        final label = t.kind.isEmpty ? t.title : '${t.kind} · ${t.title}';
-        return _Node(label, [if (t.summary.isNotEmpty) _Node(t.summary)]);
-      }).toList()),
-      _Node('暗线', r.subThreads.map((t) {
-        final label = t.kind.isEmpty ? t.title : '${t.kind}：${t.title}';
-        return _Node(label, [if (t.summary.isNotEmpty) _Node(t.summary)]);
-      }).toList()),
-      _Node('时间线', r.timeline.map((e) {
-        final order = e.order > 0 ? e.order.toString().padLeft(2, '0') : '·';
-        final when = e.when.isEmpty ? '' : '（${e.when}）';
-        return _Node('$order $when ${e.event}', [
-          if (e.cause.isNotEmpty) _Node('起因：${e.cause}'),
-          if (e.effect.isNotEmpty) _Node('影响：${e.effect}'),
-        ]);
-      }).toList()),
+      _Node(
+          '人物图谱',
+          r.characters.map((c) {
+            return _Node(
+              c.role.isEmpty ? c.name : '${c.name}（${c.role}）',
+              [
+                _leaf('身份', c.identity),
+                _leaf('性格', c.personality),
+                _leaf('背景', c.background),
+                _leaf('经历与弧线', c.arc),
+                _leaf('动机与恐惧', c.motivation),
+                _leaf('首次出场', c.firstAppear),
+                _leaf('结局', c.ending),
+                if (c.relations.isNotEmpty)
+                  _Node('人物关系', c.relations.map((e) => _Node(e)).toList()),
+              ],
+            );
+          }).toList()),
+      _Node(
+          '故事主线',
+          r.mainPlot.map((t) {
+            final label = t.kind.isEmpty ? t.title : '${t.kind} · ${t.title}';
+            return _Node(label, [if (t.summary.isNotEmpty) _Node(t.summary)]);
+          }).toList()),
+      _Node(
+          '暗线',
+          r.subThreads.map((t) {
+            final label = t.kind.isEmpty ? t.title : '${t.kind}：${t.title}';
+            return _Node(label, [if (t.summary.isNotEmpty) _Node(t.summary)]);
+          }).toList()),
+      _Node(
+          '时间线',
+          r.timeline.map((e) {
+            final order =
+                e.order > 0 ? e.order.toString().padLeft(2, '0') : '·';
+            final when = e.when.isEmpty ? '' : '（${e.when}）';
+            return _Node('$order $when ${e.event}', [
+              if (e.cause.isNotEmpty) _Node('起因：${e.cause}'),
+              if (e.effect.isNotEmpty) _Node('影响：${e.effect}'),
+            ]);
+          }).toList()),
       _Node('世界观设定', _groupSettings(r.settings)),
-      _Node('分卷大纲', r.arcs.map((a) {
-        return _Node(a.title, [
-          if (a.summary.isNotEmpty) _Node(a.summary),
-          ...a.beats.map((b) => _Node(b.title, [
-                if (b.summary.isNotEmpty) _Node(b.summary),
-              ])),
-        ]);
-      }).toList()),
+      _Node(
+          '分卷大纲',
+          r.arcs.map((a) {
+            return _Node(a.title, [
+              if (a.summary.isNotEmpty) _Node(a.summary),
+              ...a.beats.map((b) => _Node(b.title, [
+                    if (b.summary.isNotEmpty) _Node(b.summary),
+                  ])),
+            ]);
+          }).toList()),
       _Node('伏笔与钩子', [
         ...r.foreshadows.map((f) => _Node(
               f.setup,
@@ -76,7 +88,8 @@ class DeconstructionExporter {
                 if (f.status.isNotEmpty) _Node('状态：${f.status}'),
               ],
             )),
-        if (r.hooks.isNotEmpty) _Node('爽点与钩子', r.hooks.map((e) => _Node(e)).toList()),
+        if (r.hooks.isNotEmpty)
+          _Node('爽点与钩子', r.hooks.map((e) => _Node(e)).toList()),
       ]),
       _Node('风险与建议', r.risks.map((e) => _Node(e)).toList()),
     ]);
@@ -89,9 +102,13 @@ class DeconstructionExporter {
       groups.putIfAbsent(key, () => []).add(s);
     }
     return groups.entries
-        .map((e) => _Node(e.key, e.value.map((s) => _Node(s.name, [
-              if (s.detail.isNotEmpty) _Node(s.detail),
-            ])).toList()))
+        .map((e) => _Node(
+            e.key,
+            e.value
+                .map((s) => _Node(s.name, [
+                      if (s.detail.isNotEmpty) _Node(s.detail),
+                    ]))
+                .toList()))
         .toList();
   }
 
@@ -125,10 +142,14 @@ class DeconstructionExporter {
     };
     final content = const JsonEncoder.withIndent('  ').convert([sheet]);
     final metadata = const JsonEncoder.withIndent('  ').convert({
-      'creator': {'name': AppConstants.appName, 'version': AppConstants.appVersion},
+      'creator': {
+        'name': AppConstants.appName,
+        'version': AppConstants.appVersion
+      },
     });
     final archive = Archive()
-      ..addFile(ArchiveFile('content.json', utf8.encode(content).length, utf8.encode(content)))
+      ..addFile(ArchiveFile(
+          'content.json', utf8.encode(content).length, utf8.encode(content)))
       ..addFile(ArchiveFile(
         'metadata.json',
         utf8.encode(metadata).length,
@@ -168,7 +189,8 @@ class DeconstructionExporter {
     for (var i = 0; i < r.characters.length; i++) {
       final c = r.characters[i];
       b
-        ..writeln('### ${i + 1}. ${c.name}${c.role.isEmpty ? '' : '（${c.role}）'}')
+        ..writeln(
+            '### ${i + 1}. ${c.name}${c.role.isEmpty ? '' : '（${c.role}）'}')
         ..writeln('- 身份：${_or(c.identity)}')
         ..writeln('- 性格：${_or(c.personality)}')
         ..writeln('- 背景：${_or(c.background)}')
@@ -198,7 +220,8 @@ class DeconstructionExporter {
       b.writeln('- 原文未明确');
     } else {
       for (final t in r.subThreads) {
-        b.writeln('- **${t.kind.isEmpty ? '暗线' : t.kind} · ${t.title}**：${_or(t.summary)}');
+        b.writeln(
+            '- **${t.kind.isEmpty ? '暗线' : t.kind} · ${t.title}**：${_or(t.summary)}');
       }
     }
     b.writeln();
@@ -221,7 +244,9 @@ class DeconstructionExporter {
     b.writeln('## 六、世界观设定');
     final grouped = <String, List<DcSetting>>{};
     for (final s in r.settings) {
-      grouped.putIfAbsent(s.category.isEmpty ? '其他' : s.category, () => []).add(s);
+      grouped
+          .putIfAbsent(s.category.isEmpty ? '其他' : s.category, () => [])
+          .add(s);
     }
     if (grouped.isEmpty) {
       b.writeln('- 原文未明确');
@@ -291,7 +316,8 @@ class DeconstructionExporter {
     final root = _root(r);
     final b = StringBuffer()
       ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
-      ..writeln('<opml version="2.0"><head><title>${_xml(root.title)} 拆解</title></head><body>');
+      ..writeln(
+          '<opml version="2.0"><head><title>${_xml(root.title)} 拆解</title></head><body>');
     for (final child in root.children) {
       b.writeln(_opmlNode(child, 1));
     }

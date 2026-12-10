@@ -41,8 +41,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (draft == null || !mounted) return;
 
     final now = DateTime.now();
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先登录再新建作品')));
+      return;
+    }
     final book = Book(
       id: const Uuid().v4(),
+      userId: userId,
       title: draft.title,
       author: draft.author,
       genre: draft.genre,

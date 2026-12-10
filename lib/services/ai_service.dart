@@ -62,7 +62,8 @@ class AiEmptyResponse extends AiException {
     required this.maxTokens,
   }) : super(_describe(finishReason, reasoningOnly, maxTokens));
 
-  static String _describe(String finishReason, bool reasoningOnly, int maxTokens) {
+  static String _describe(
+      String finishReason, bool reasoningOnly, int maxTokens) {
     if (reasoningOnly) {
       return '模型只返回了思考过程，正文为空（max_tokens=$maxTokens 被思维链耗尽）。'
           '已尝试加大输出预算；若仍失败，请换用非思考型模型或在模型侧关闭深度思考。';
@@ -83,7 +84,8 @@ class AiService {
   final AppRepository _repo;
   final http.Client _client;
 
-  AiService(this._repo, {http.Client? client}) : _client = client ?? http.Client();
+  AiService(this._repo, {http.Client? client})
+      : _client = client ?? http.Client();
 
   Future<AiResult> chat({
     required AiConfig config,
@@ -119,19 +121,22 @@ class AiService {
     try {
       data = jsonDecode(response.body) as Map<String, dynamic>;
     } catch (_) {
-      throw AiException('响应解析失败：${response.body.substring(0, response.body.length > 200 ? 200 : response.body.length)}');
+      throw AiException(
+          '响应解析失败：${response.body.substring(0, response.body.length > 200 ? 200 : response.body.length)}');
     }
 
     final choices = data['choices'] as List? ?? [];
     if (choices.isEmpty) throw AiException('响应中没有 choices');
     final first = choices.first is Map ? choices.first as Map : const {};
-    final message = first['message'] is Map ? first['message'] as Map : const {};
+    final message =
+        first['message'] is Map ? first['message'] as Map : const {};
     final content = _readContent(message['content']);
     final finishReason = (first['finish_reason'] as String?) ?? '';
     final reasoning = _readContent(message['reasoning_content']).trim();
     final usage = data['usage'] as Map<String, dynamic>?;
     final promptTokens = (usage?['prompt_tokens'] as num?)?.toInt() ?? 0;
-    final completionTokens = (usage?['completion_tokens'] as num?)?.toInt() ?? 0;
+    final completionTokens =
+        (usage?['completion_tokens'] as num?)?.toInt() ?? 0;
 
     // 记账失败不能连累已经拿到的正文（DB 锁、外键、磁盘满都可能在这里抛）。
     try {
@@ -266,19 +271,22 @@ class AiService {
 
     late final http.StreamedResponse response;
     try {
-      response = await _client.send(request).timeout(const Duration(seconds: 30));
+      response =
+          await _client.send(request).timeout(const Duration(seconds: 30));
     } catch (e) {
       throw AiException('网络请求失败：$e');
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final body = await response.stream.bytesToString();
-      throw AiException('HTTP ${response.statusCode}：${body.substring(0, body.length > 300 ? 300 : body.length)}');
+      throw AiException(
+          'HTTP ${response.statusCode}：${body.substring(0, body.length > 300 ? 300 : body.length)}');
     }
 
     final buffer = StringBuffer();
-    await for (final line
-        in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+    await for (final line in response.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())) {
       if (!line.startsWith('data:')) continue;
       final data = line.substring(5).trim();
       if (data == '[DONE]') break;

@@ -26,13 +26,24 @@ class AppRepository {
   String newId() => _uuid.v4();
 
   // ---------------------------------------------------------------- 书籍
-  Future<List<Book>> getBooks() async {
-    final rows = await (await _db).query('books', orderBy: 'updatedAt DESC');
+  /// 只返回当前账号自己的作品；不同账号之间互不可见。
+  Future<List<Book>> getBooks(String userId) async {
+    final rows = await (await _db).query(
+      'books',
+      where: 'userId = ?',
+      whereArgs: [userId],
+      orderBy: 'updatedAt DESC',
+    );
     return rows.map(Book.fromMap).toList();
   }
 
-  Future<Book?> getBook(String id) async {
-    final rows = await (await _db).query('books', where: 'id = ?', whereArgs: [id], limit: 1);
+  Future<Book?> getBook(String id, {String? userId}) async {
+    final rows = await (await _db).query(
+      'books',
+      where: userId == null ? 'id = ?' : 'id = ? AND userId = ?',
+      whereArgs: userId == null ? [id] : [id, userId],
+      limit: 1,
+    );
     return rows.isEmpty ? null : Book.fromMap(rows.first);
   }
 
@@ -42,8 +53,18 @@ class AppRepository {
     if (enqueue) await _enqueue('books', book.toMap());
   }
 
-  Future<void> deleteBook(String id) async {
+  Future<void> deleteBook(String id, {String? userId}) async {
     final db = await _db;
+    if (userId != null) {
+      final owned = await db.query(
+        'books',
+        columns: ['id'],
+        where: 'id = ? AND userId = ?',
+        whereArgs: [id, userId],
+        limit: 1,
+      );
+      if (owned.isEmpty) return;
+    }
     await db.delete('books', where: 'id = ?', whereArgs: [id]);
     await db.delete('chapters', where: 'bookId = ?', whereArgs: [id]);
     await db.delete('outline_nodes', where: 'bookId = ?', whereArgs: [id]);
@@ -66,7 +87,8 @@ class AppRepository {
 
   Future<void> deleteChapter(String id) async {
     final db = await _db;
-    final rows = await db.query('chapters', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('chapters', where: 'id = ?', whereArgs: [id], limit: 1);
     await db.delete('chapters', where: 'id = ?', whereArgs: [id]);
     if (rows.isNotEmpty) {
       await _enqueue('chapters', rows.first, operation: 'delete');
@@ -78,10 +100,20 @@ class AppRepository {
   ///
   /// 说明：今日码字按「当天修改过的章节字数合计」统计，属于本地近似值，
   /// 不额外落库，避免为统计数据引入表结构迁移。
-  Future<WritingStats> getWritingStats() async {
+  Future<WritingStats> getWritingStats(String userId) async {
     final db = await _db;
-    final bookRows = await db.query('books', columns: ['id']);
-    final rows = await db.query('chapters', columns: ['content', 'updatedAt']);
+    final bookRows = await db.query(
+      'books',
+      columns: ['id'],
+      where: 'userId = ?',
+      whereArgs: [userId],
+    );
+    final rows = await db.rawQuery(
+      'SELECT c.content AS content, c.updatedAt AS updatedAt '
+      'FROM chapters c JOIN books b ON b.id = c.bookId '
+      'WHERE b.userId = ?',
+      [userId],
+    );
 
     final todayKey = _dayKey(DateTime.now());
     final activeDays = <String>{};
@@ -92,7 +124,8 @@ class AppRepository {
       final words = _wordCount(row['content'] as String?);
       if (words == 0) continue;
       total += words;
-      final at = DateTime.fromMillisecondsSinceEpoch((row['updatedAt'] as int?) ?? 0);
+      final at =
+          DateTime.fromMillisecondsSinceEpoch((row['updatedAt'] as int?) ?? 0);
       final key = _dayKey(at);
       activeDays.add(key);
       if (key == todayKey) todayWords += words;
@@ -108,14 +141,19 @@ class AppRepository {
   }
 
   /// 按书聚合：章节数、字数、最后编辑时间。
-  Future<Map<String, BookStat>> getBookStats() async {
-    final rows =
-        await (await _db).query('chapters', columns: ['bookId', 'content', 'updatedAt']);
+  Future<Map<String, BookStat>> getBookStats(String userId) async {
+    final rows = await (await _db).rawQuery(
+      'SELECT c.bookId AS bookId, c.content AS content, c.updatedAt AS updatedAt '
+      'FROM chapters c JOIN books b ON b.id = c.bookId '
+      'WHERE b.userId = ?',
+      [userId],
+    );
     final result = <String, BookStat>{};
     for (final row in rows) {
       final bookId = row['bookId'] as String;
       final words = _wordCount(row['content'] as String?);
-      final at = DateTime.fromMillisecondsSinceEpoch((row['updatedAt'] as int?) ?? 0);
+      final at =
+          DateTime.fromMillisecondsSinceEpoch((row['updatedAt'] as int?) ?? 0);
       final prev = result[bookId];
       final last = prev?.lastUpdated;
       result[bookId] = BookStat(
@@ -154,7 +192,9 @@ class AppRepository {
   // ---------------------------------------------------------------- 大纲
   Future<List<OutlineNode>> getOutlineNodes(String bookId) async {
     final rows = await (await _db).query('outline_nodes',
-        where: 'bookId = ?', whereArgs: [bookId], orderBy: 'level ASC, orderIndex ASC');
+        where: 'bookId = ?',
+        whereArgs: [bookId],
+        orderBy: 'level ASC, orderIndex ASC');
     return rows.map(OutlineNode.fromMap).toList();
   }
 
@@ -166,7 +206,8 @@ class AppRepository {
 
   Future<void> deleteOutlineNode(String id) async {
     final db = await _db;
-    final rows = await db.query('outline_nodes', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await db.query('outline_nodes',
+        where: 'id = ?', whereArgs: [id], limit: 1);
     await db.delete('outline_nodes', where: 'id = ?', whereArgs: [id]);
     await db.delete('outline_nodes', where: 'parentId = ?', whereArgs: [id]);
     if (rows.isNotEmpty) {
@@ -175,7 +216,8 @@ class AppRepository {
   }
 
   // ---------------------------------------------------------------- 设定
-  Future<List<SettingEntry>> getSettings(String bookId, {SettingCategory? category}) async {
+  Future<List<SettingEntry>> getSettings(String bookId,
+      {SettingCategory? category}) async {
     final db = await _db;
     final rows = category == null
         ? await db.query('settings',
@@ -195,37 +237,63 @@ class AppRepository {
 
   Future<void> deleteSetting(String id) async {
     final db = await _db;
-    final rows = await db.query('settings', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('settings', where: 'id = ?', whereArgs: [id], limit: 1);
     await db.delete('settings', where: 'id = ?', whereArgs: [id]);
-    if (rows.isNotEmpty) await _enqueue('settings', rows.first, operation: 'delete');
+    if (rows.isNotEmpty)
+      await _enqueue('settings', rows.first, operation: 'delete');
   }
 
   // ---------------------------------------------------------------- AI 配置
-  Future<List<AiConfig>> getAiConfigs() async {
-    final rows = await (await _db).query('ai_configs', orderBy: 'isDefault DESC, name ASC');
+  /// 每个账号维护自己的模型配置与 API Key，互不可见。
+  Future<List<AiConfig>> getAiConfigs(String userId) async {
+    final rows = await (await _db).query(
+      'ai_configs',
+      where: 'userId = ?',
+      whereArgs: [userId],
+      orderBy: 'isDefault DESC, name ASC',
+    );
     return rows.map(AiConfig.fromMap).toList();
   }
 
-  Future<AiConfig?> getDefaultAiConfig() async {
-    final rows = await (await _db).query('ai_configs', where: 'isDefault = 1', limit: 1);
+  Future<AiConfig?> getDefaultAiConfig(String userId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'ai_configs',
+      where: 'userId = ? AND isDefault = 1',
+      whereArgs: [userId],
+      limit: 1,
+    );
     if (rows.isEmpty) {
-      final all = await getAiConfigs();
+      final all = await getAiConfigs(userId);
       return all.isEmpty ? null : all.first;
     }
     return AiConfig.fromMap(rows.first);
   }
 
-  Future<void> saveAiConfig(AiConfig config) async {
+  Future<void> saveAiConfig(AiConfig config, String userId) async {
     final db = await _db;
     if (config.isDefault) {
-      await db.update('ai_configs', {'isDefault': 0});
+      await db.update(
+        'ai_configs',
+        {'isDefault': 0},
+        where: 'userId = ?',
+        whereArgs: [userId],
+      );
     }
-    await db.insert('ai_configs', config.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'ai_configs',
+      {...config.toMap(), 'userId': userId},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
-  Future<void> deleteAiConfig(String id) async {
-    await (await _db).delete('ai_configs', where: 'id = ?', whereArgs: [id]);
+  Future<void> deleteAiConfig(String id, {String? userId}) async {
+    await (await _db).delete(
+      'ai_configs',
+      where: userId == null ? 'id = ?' : 'id = ? AND userId = ?',
+      whereArgs: userId == null ? [id] : [id, userId],
+    );
   }
 
   // ---------------------------------------------------------------- 用户
@@ -235,13 +303,14 @@ class AppRepository {
   }
 
   Future<AppUser?> getUserByUsername(String username) async {
-    final rows = await (await _db).query('users',
-        where: 'username = ?', whereArgs: [username], limit: 1);
+    final rows = await (await _db)
+        .query('users', where: 'username = ?', whereArgs: [username], limit: 1);
     return rows.isEmpty ? null : AppUser.fromMap(rows.first);
   }
 
   Future<AppUser?> getUserById(String id) async {
-    final rows = await (await _db).query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await (await _db)
+        .query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     return rows.isEmpty ? null : AppUser.fromMap(rows.first);
   }
 
@@ -250,8 +319,20 @@ class AppRepository {
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// 删除账号时连带删除其作品与模型配置，避免留下没人能看到的孤儿数据。
   Future<void> deleteUser(String id) async {
-    await (await _db).delete('users', where: 'id = ?', whereArgs: [id]);
+    final db = await _db;
+    final books = await db.query(
+      'books',
+      columns: ['id'],
+      where: 'userId = ?',
+      whereArgs: [id],
+    );
+    for (final row in books) {
+      await deleteBook(row['id'] as String, userId: id);
+    }
+    await db.delete('ai_configs', where: 'userId = ?', whereArgs: [id]);
+    await db.delete('users', where: 'id = ?', whereArgs: [id]);
   }
 
   static String hashPassword(String raw) => CryptoUtils.hashPassword(raw);
@@ -274,19 +355,23 @@ class AppRepository {
 
   Future<List<UsageRecord>> getUsage(String userId) async {
     final rows = await (await _db).query('usage_records',
-        where: 'userId = ?', whereArgs: [userId], orderBy: 'date DESC', limit: 90);
+        where: 'userId = ?',
+        whereArgs: [userId],
+        orderBy: 'date DESC',
+        limit: 90);
     return rows.map(UsageRecord.fromMap).toList();
   }
 
   // ---------------------------------------------------------------- 同步队列
   Future<List<SyncQueueItem>> getPendingSync() async {
-    final rows = await (await _db).query('sync_queue',
-        where: 'synced = 0', orderBy: 'timestamp ASC');
+    final rows = await (await _db)
+        .query('sync_queue', where: 'synced = 0', orderBy: 'timestamp ASC');
     return rows.map(SyncQueueItem.fromMap).toList();
   }
 
   Future<void> markSynced(String id) async {
-    await (await _db).update('sync_queue', {'synced': 1}, where: 'id = ?', whereArgs: [id]);
+    await (await _db)
+        .update('sync_queue', {'synced': 1}, where: 'id = ?', whereArgs: [id]);
   }
 
   /// 应用远端变更，按时间戳执行 last-write-wins 冲突处理。
@@ -299,7 +384,8 @@ class AppRepository {
     if (id == null) return;
 
     final db = await _db;
-    final existing = await db.query(entity, where: 'id = ?', whereArgs: [id], limit: 1);
+    final existing =
+        await db.query(entity, where: 'id = ?', whereArgs: [id], limit: 1);
     if (existing.isNotEmpty) {
       final localTs = _timestampOf(existing.first);
       if (localTs > remoteTs) return;
@@ -308,7 +394,8 @@ class AppRepository {
       await db.delete(entity, where: 'id = ?', whereArgs: [id]);
       return;
     }
-    await db.insert(entity, payload, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(entity, payload,
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static const Set<String> _tables = {

@@ -2,6 +2,9 @@ import 'dart:convert';
 
 class Book {
   final String id;
+
+  /// 归属账号；历史数据迁移后会补上第一个账号的 id。
+  final String userId;
   final String title;
   final String author;
   final String genre;
@@ -14,6 +17,7 @@ class Book {
 
   Book({
     required this.id,
+    this.userId = '',
     required this.title,
     required this.author,
     required this.genre,
@@ -29,6 +33,7 @@ class Book {
 
   Map<String, dynamic> toMap() => {
         'id': id,
+        'userId': userId,
         'title': title,
         'author': author,
         'genre': genre,
@@ -42,6 +47,7 @@ class Book {
 
   factory Book.fromMap(Map<String, dynamic> m) => Book(
         id: m['id'] as String,
+        userId: m['userId'] as String? ?? '',
         title: m['title'] as String,
         author: m['author'] as String? ?? '',
         genre: m['genre'] as String? ?? '',
@@ -64,7 +70,10 @@ class Book {
     if (text.startsWith('[')) {
       try {
         final list = jsonDecode(text) as List;
-        return list.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+        return list
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList();
       } catch (_) {
         return const [];
       }
@@ -84,9 +93,11 @@ class Book {
     String? coverPath,
     int? status,
     DateTime? updatedAt,
+    String? userId,
   }) =>
       Book(
         id: id,
+        userId: userId ?? this.userId,
         title: title ?? this.title,
         author: author ?? this.author,
         genre: genre ?? this.genre,

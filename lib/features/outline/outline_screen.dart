@@ -40,7 +40,7 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
   }
 
   Future<void> _initBook() async {
-    final books = await ref.read(repositoryProvider).getBooks();
+    final books = await ref.read(booksProvider.future);
     if (!mounted || books.isEmpty) return;
     setState(() => _book = books.first);
     await _loadNodes();

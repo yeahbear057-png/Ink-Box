@@ -114,7 +114,8 @@ class _NewBookDialogState extends State<_NewBookDialog> {
               TextField(
                 controller: _authorCtrl,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: '作者', hintText: '笔名'),
+                decoration:
+                    const InputDecoration(labelText: '作者', hintText: '笔名'),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
@@ -182,7 +183,8 @@ class _NewBookDialogState extends State<_NewBookDialog> {
                       foregroundColor: MoxiapTheme.cinnabar,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       minimumSize: const Size(0, 32),
-                      textStyle: const TextStyle(fontSize: 12, letterSpacing: .8),
+                      textStyle:
+                          const TextStyle(fontSize: 12, letterSpacing: .8),
                     ),
                   ),
                 ],
@@ -191,7 +193,8 @@ class _NewBookDialogState extends State<_NewBookDialog> {
               Container(
                 width: double.infinity,
                 constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
                   color: MoxiapTheme.paperCard,
                   border: Border.all(color: MoxiapTheme.paperLine),
@@ -223,13 +226,15 @@ class _NewBookDialogState extends State<_NewBookDialog> {
               TextField(
                 controller: _descCtrl,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: '简介', hintText: '一句话梗概'),
+                decoration:
+                    const InputDecoration(labelText: '简介', hintText: '一句话梗概'),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Text(
                   _error!,
-                  style: const TextStyle(fontSize: 12, color: MoxiapTheme.cinnabar),
+                  style: const TextStyle(
+                      fontSize: 12, color: MoxiapTheme.cinnabar),
                 ),
               ],
             ],
@@ -237,7 +242,8 @@ class _NewBookDialogState extends State<_NewBookDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: const Text('取消')),
         FilledButton(onPressed: _submit, child: const Text('创 建')),
       ],
     );
@@ -325,7 +331,8 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
     final maxHeight = MediaQuery.of(context).size.height * .78;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Column(
@@ -335,7 +342,8 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
               child: Row(
                 children: [
-                  Text('选择标签', style: MoxiapTheme.serif(size: 17, letterSpacing: 3)),
+                  Text('选择标签',
+                      style: MoxiapTheme.serif(size: 17, letterSpacing: 3)),
                   const SizedBox(width: 12),
                   Text(
                     '已选 ${_selected.length}/${NovelCatalog.maxTags}',
@@ -364,7 +372,8 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
                   isDense: true,
                   hintText: '搜索标签，如「重生」「群像」',
                   prefixIcon: Icon(Icons.search, size: 17),
-                  prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 36),
+                  prefixIconConstraints:
+                      BoxConstraints(minWidth: 36, minHeight: 36),
                 ),
               ),
             ),
@@ -447,7 +456,8 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
 }
 
 class _TagChip extends StatelessWidget {
-  const _TagChip({required this.label, required this.selected, required this.onTap});
+  const _TagChip(
+      {required this.label, required this.selected, required this.onTap});
 
   final String label;
   final bool selected;

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moxiap/core/constants.dart';
 import 'package:moxiap/core/theme.dart';
 import 'package:moxiap/domain/shelf/reader_text.dart';
 import 'package:moxiap/domain/shelf/shelf_bookmark.dart';
 import 'package:moxiap/domain/shelf/shelf_models.dart';
+import 'package:moxiap/data/models/app_user.dart';
 import 'package:moxiap/features/shelf/shelf_reader_screen.dart';
+import 'package:moxiap/providers/app_providers.dart';
 import 'package:moxiap/services/shelf_reader_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +34,15 @@ ShelfBook _shelfBook() => ShelfBook(
       addedAt: DateTime(2026, 12, 10).millisecondsSinceEpoch,
     );
 
+AppUser _readerUser() => AppUser(
+      id: 'u1',
+      username: 'reader',
+      displayName: '读者',
+      passwordHash: '',
+      role: UserRole.user,
+      createdAt: DateTime(2026, 12, 10),
+    );
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -49,8 +61,8 @@ void main() {
 
   test('书签与阅读进度可持久化', () async {
     final store = ShelfReaderStore();
-    expect(await store.loadBookmarks('b1'), isEmpty);
-    expect(await store.loadProgress('b1'), isNull);
+    expect(await store.loadBookmarks('u1', 'b1'), isEmpty);
+    expect(await store.loadProgress('u1', 'b1'), isNull);
 
     final bookmark = ShelfBookmark(
       id: 'mark_1',
@@ -60,20 +72,20 @@ void main() {
       excerpt: '他推开门，风灌了进来。',
       createdAt: DateTime(2026, 12, 10, 9, 30).millisecondsSinceEpoch,
     );
-    await store.saveBookmarks('b1', [bookmark]);
-    await store.saveProgress('b1', 3);
+    await store.saveBookmarks('u1', 'b1', [bookmark]);
+    await store.saveProgress('u1', 'b1', 3);
 
-    final loaded = await store.loadBookmarks('b1');
+    final loaded = await store.loadBookmarks('u1', 'b1');
     expect(loaded.length, 1);
     expect(loaded.first.chapterTitle, '第4章 雪落');
-    expect(await store.loadProgress('b1'), 3);
+    expect(await store.loadProgress('u1', 'b1'), 3);
 
     // 另一本书互不影响。
-    expect(await store.loadBookmarks('b2'), isEmpty);
+    expect(await store.loadBookmarks('u1', 'b2'), isEmpty);
 
-    await store.clear('b1');
-    expect(await store.loadBookmarks('b1'), isEmpty);
-    expect(await store.loadProgress('b1'), isNull);
+    await store.clear('u1', 'b1');
+    expect(await store.loadBookmarks('u1', 'b1'), isEmpty);
+    expect(await store.loadProgress('u1', 'b1'), isNull);
   });
 
   testWidgets('阅读器按目录打开章节，可加书签并记录进度', (tester) async {
@@ -86,6 +98,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          currentUserProvider.overrideWith((ref) async => _readerUser()),
+        ],
         child: MaterialApp(
           theme: MoxiapTheme.light,
           home: ShelfReaderScreen(book: book, initialText: text),
@@ -114,8 +129,8 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 200));
     final store = ShelfReaderStore();
-    expect(await store.loadProgress('book_reader'), 1);
-    final bookmarks = await store.loadBookmarks('book_reader');
+    expect(await store.loadProgress('u1', 'book_reader'), 1);
+    final bookmarks = await store.loadBookmarks('u1', 'book_reader');
     expect(bookmarks.length, 1);
     expect(bookmarks.first.chapterIndex, 1);
 

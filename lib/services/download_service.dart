@@ -86,8 +86,9 @@ class DownloadService {
   }
 
   String _resolveFileName(Uri uri) {
-    var name =
-        uri.pathSegments.isEmpty ? '' : Uri.decodeComponent(uri.pathSegments.last);
+    var name = uri.pathSegments.isEmpty
+        ? ''
+        : Uri.decodeComponent(uri.pathSegments.last);
     if (name.isEmpty) {
       name = 'moxiap-update';
     }
@@ -143,7 +144,8 @@ class DownloadService {
     if (Platform.isWindows) {
       final ext = p.extension(file.path).toLowerCase();
       if (ext == '.exe') {
-        await Process.start(file.path, const [], mode: ProcessStartMode.detached);
+        await Process.start(file.path, const [],
+            mode: ProcessStartMode.detached);
         return InstallOutcome.started;
       }
       if (ext == '.msi') {

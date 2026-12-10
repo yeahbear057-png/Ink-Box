@@ -200,7 +200,7 @@ class DeconstructionService {
 
     onProgress?.call('归档拆书结果', .98);
     try {
-      await _store.save(result);
+      await _store.save(result, userId: userId);
     } catch (_) {
       // 归档失败不影响本次查看与导出。
     }

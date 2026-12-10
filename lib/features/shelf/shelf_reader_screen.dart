@@ -9,6 +9,7 @@ import '../../domain/deconstruct/deconstruction_toc.dart';
 import '../../domain/shelf/reader_text.dart';
 import '../../domain/shelf/shelf_bookmark.dart';
 import '../../domain/shelf/shelf_models.dart';
+import '../../providers/app_providers.dart';
 import '../../providers/shelf_provider.dart';
 import '../../services/shelf_reader_store.dart';
 import '../deconstruct/deconstruction_screen.dart';
@@ -42,6 +43,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
   String? _error;
   bool _loading = true;
 
+  String _userId = 'anonymous';
   DeconstructToc? _toc;
   int _chapter = 0;
   List<String> _segments = const [];
@@ -77,8 +79,14 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
       });
 
       final toc = await _detectToc(text);
-      final progress = await _store.loadProgress(widget.book.id);
-      final bookmarks = await _store.loadBookmarks(widget.book.id);
+      try {
+        final user = await ref.read(currentUserProvider.future);
+        _userId = user?.id ?? 'anonymous';
+      } catch (_) {
+        _userId = 'anonymous';
+      }
+      final progress = await _store.loadProgress(_userId, widget.book.id);
+      final bookmarks = await _store.loadBookmarks(_userId, widget.book.id);
       if (!mounted) return;
 
       final last = toc.chapters.isEmpty ? 0 : toc.chapters.length - 1;
@@ -128,7 +136,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
       _segments = _segmentsOf(toc, target, text);
     });
     if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
-    _store.saveProgress(widget.book.id, target);
+    _store.saveProgress(_userId, widget.book.id, target);
   }
 
   ShelfBookmark? get _bookmarkOfChapter {
@@ -157,7 +165,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
         createdAt: DateTime.now().millisecondsSinceEpoch,
       ));
     }
-    await _store.saveBookmarks(widget.book.id, next);
+    await _store.saveBookmarks(_userId, widget.book.id, next);
     if (!mounted) return;
     setState(() => _bookmarks = next);
     _snack(existing != null ? '已移除本章书签' : '已加书签：${chapter.title}');
@@ -165,7 +173,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
 
   Future<void> _removeBookmark(ShelfBookmark bookmark) async {
     final next = _bookmarks.where((b) => b.id != bookmark.id).toList();
-    await _store.saveBookmarks(widget.book.id, next);
+    await _store.saveBookmarks(_userId, widget.book.id, next);
     if (!mounted) return;
     setState(() => _bookmarks = next);
     _snack('已删除书签');

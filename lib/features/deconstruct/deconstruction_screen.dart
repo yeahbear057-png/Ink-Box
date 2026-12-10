@@ -178,7 +178,9 @@ class _DeconstructionScreenState extends ConsumerState<DeconstructionScreen> {
   }
 
   Future<void> _deleteHistory(DeconstructionResult r) async {
-    await ref.read(deconstructionStoreProvider).delete(r.id);
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    await ref.read(deconstructionStoreProvider).delete(r.id, userId: userId);
     if (!mounted) return;
     if (ref.read(deconstructionControllerProvider).result?.id == r.id) {
       _controller.clearResult();

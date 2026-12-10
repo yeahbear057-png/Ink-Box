@@ -82,9 +82,7 @@ class UpdatePromptDialog extends ConsumerWidget {
       canPop: !downloading && !installing,
       child: AlertDialog(
         title: Text(
-          downloaded || installing
-              ? '更新包已就绪'
-              : '发现新版本 ${info?.version ?? ''}',
+          downloaded || installing ? '更新包已就绪' : '发现新版本 ${info?.version ?? ''}',
         ),
         content: SizedBox(
           width: 420,

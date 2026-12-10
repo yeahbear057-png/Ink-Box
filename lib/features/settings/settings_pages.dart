@@ -69,12 +69,15 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                   trailing: PopupMenuButton<String>(
                     onSelected: (v) async {
                       final repo = ref.read(repositoryProvider);
+                      final uid = ref.read(currentUserIdProvider);
+                      if (uid == null) return;
                       if (v == 'default') {
-                        await repo.saveAiConfig(c.copyWith(isDefault: true));
+                        await repo.saveAiConfig(
+                            c.copyWith(isDefault: true), uid);
                       } else if (v == 'edit') {
                         await _showEditor(c);
                       } else {
-                        await repo.deleteAiConfig(c.id);
+                        await repo.deleteAiConfig(c.id, userId: uid);
                       }
                       ref.invalidate(aiConfigsProvider);
                       ref.invalidate(defaultAiConfigProvider);
@@ -100,7 +103,8 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
     final baseCtrl = TextEditingController(
         text: existing?.baseUrl ?? 'https://tokenhub.tencentmaas.com/v1');
     final keyCtrl = TextEditingController(text: existing?.apiKey ?? '');
-    final modelCtrl = TextEditingController(text: existing?.model ?? 'hy4-flash');
+    final modelCtrl =
+        TextEditingController(text: existing?.model ?? 'hy4-flash');
     var maxTokens = existing?.maxTokens ?? 2048;
     var temperature = existing?.temperature ?? 0.8;
     var obscureKey = true;
@@ -109,15 +113,20 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
     var testPassed = false;
 
     AiConfig draft() => (existing ??
-            AiConfig(id: const Uuid().v4(), name: '', baseUrl: '', apiKey: '', model: ''))
-        .copyWith(
-      name: nameCtrl.text.trim(),
-      baseUrl: baseCtrl.text.trim(),
-      apiKey: _cleanKey(keyCtrl.text),
-      model: modelCtrl.text.trim(),
-      maxTokens: maxTokens,
-      temperature: temperature,
-    );
+                AiConfig(
+                    id: const Uuid().v4(),
+                    name: '',
+                    baseUrl: '',
+                    apiKey: '',
+                    model: ''))
+            .copyWith(
+          name: nameCtrl.text.trim(),
+          baseUrl: baseCtrl.text.trim(),
+          apiKey: _cleanKey(keyCtrl.text),
+          model: modelCtrl.text.trim(),
+          maxTokens: maxTokens,
+          temperature: temperature,
+        );
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -153,7 +162,8 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                     ActionChip(
                       label: const Text('腾讯 Token Plan'),
                       onPressed: () => setStateSheet(() {
-                        baseCtrl.text = 'https://tokenhub.tencentmaas.com/plan/v3';
+                        baseCtrl.text =
+                            'https://tokenhub.tencentmaas.com/plan/v3';
                         modelCtrl.text = 'hy4-flash';
                         testMessage = '';
                       }),
@@ -177,7 +187,9 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: '配置名称 *')),
+                TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: '配置名称 *')),
                 const SizedBox(height: 12),
                 TextField(
                   controller: baseCtrl,
@@ -195,8 +207,10 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                     labelText: 'API Key *',
                     hintText: '整段粘贴，勿手动框选掩码文本',
                     suffixIcon: IconButton(
-                      icon: Icon(obscureKey ? Icons.visibility_off : Icons.visibility),
-                      onPressed: () => setStateSheet(() => obscureKey = !obscureKey),
+                      icon: Icon(
+                          obscureKey ? Icons.visibility_off : Icons.visibility),
+                      onPressed: () =>
+                          setStateSheet(() => obscureKey = !obscureKey),
                     ),
                   ),
                   onChanged: (_) => setStateSheet(() => testMessage = ''),
@@ -210,7 +224,9 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                     ),
                   ),
                 const SizedBox(height: 12),
-                TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: '模型名称 *')),
+                TextField(
+                    controller: modelCtrl,
+                    decoration: const InputDecoration(labelText: '模型名称 *')),
                 const SizedBox(height: 12),
                 Text('最大 Tokens：$maxTokens'),
                 Slider(
@@ -257,7 +273,9 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                                       .testConnection(draft());
                                   passed = true;
                                 } catch (e) {
-                                  msg = e is AiException ? e.message : e.toString();
+                                  msg = e is AiException
+                                      ? e.message
+                                      : e.toString();
                                 }
                                 if (!ctx.mounted) return;
                                 setStateSheet(() {
@@ -270,9 +288,11 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                             ? const SizedBox(
                                 width: 14,
                                 height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : Icon(testPassed ? Icons.check_circle : Icons.bolt),
+                            : Icon(
+                                testPassed ? Icons.check_circle : Icons.bolt),
                         label: Text(testing ? '测试中…' : '测试连接'),
                       ),
                     ),
@@ -292,7 +312,10 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
                     decoration: BoxDecoration(
                       color: testPassed
                           ? Colors.green.withValues(alpha: 0.08)
-                          : Theme.of(context).colorScheme.error.withValues(alpha: 0.08),
+                          : Theme.of(context)
+                              .colorScheme
+                              .error
+                              .withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -327,32 +350,38 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
         keyCtrl.text.trim().isEmpty ||
         modelCtrl.text.trim().isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请填写完整信息')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('请填写完整信息')));
       }
       return;
     }
-    final config = (existing ?? AiConfig(
-          id: const Uuid().v4(),
-          name: '',
-          baseUrl: '',
-          apiKey: '',
-          model: '',
-        ))
+    final config = (existing ??
+            AiConfig(
+              id: const Uuid().v4(),
+              name: '',
+              baseUrl: '',
+              apiKey: '',
+              model: '',
+            ))
         .copyWith(
-          name: nameCtrl.text.trim(),
-          baseUrl: baseCtrl.text.trim(),
-          apiKey: _cleanKey(keyCtrl.text),
-          model: modelCtrl.text.trim(),
-          maxTokens: maxTokens,
-          temperature: temperature,
-          isDefault: existing?.isDefault ?? false,
-        );
-    await ref.read(repositoryProvider).saveAiConfig(config);
+      name: nameCtrl.text.trim(),
+      baseUrl: baseCtrl.text.trim(),
+      apiKey: _cleanKey(keyCtrl.text),
+      model: modelCtrl.text.trim(),
+      maxTokens: maxTokens,
+      temperature: temperature,
+      isDefault: existing?.isDefault ?? false,
+    );
+    final uid = ref.read(currentUserIdProvider);
+    if (uid == null) return;
+    await ref.read(repositoryProvider).saveAiConfig(config, uid);
     ref.invalidate(aiConfigsProvider);
     ref.invalidate(defaultAiConfigProvider);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已保存：${config.model} · Key ${keyFingerprint(config.apiKey)}')),
+        SnackBar(
+            content: Text(
+                '已保存：${config.model} · Key ${keyFingerprint(config.apiKey)}')),
       );
     }
   }
@@ -382,9 +411,8 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
     final records = user == null
         ? <UsageRecord>[]
         : ref.watch(_usageProvider(user.id)).value ?? <UsageRecord>[];
-    final tokens = user == null
-        ? 0
-        : ref.watch(_todayTokensProvider(user.id)).value ?? 0;
+    final tokens =
+        user == null ? 0 : ref.watch(_todayTokensProvider(user.id)).value ?? 0;
 
     return Scaffold(
       appBar: AppBar(title: const Text('AI 用量额度')),
@@ -401,10 +429,11 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                       style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   Text('$tokens',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            color: MoxiapTheme.cinnabar,
-                            fontWeight: FontWeight.bold,
-                          )),
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                color: MoxiapTheme.cinnabar,
+                                fontWeight: FontWeight.bold,
+                              )),
                   const SizedBox(height: 8),
                   LinearProgressIndicator(
                     value: prefs.dailyTokenLimit == 0
@@ -422,13 +451,15 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                         child: TextField(
                           controller: _limitController,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: '修改每日额度'),
+                          decoration:
+                              const InputDecoration(labelText: '修改每日额度'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       FilledButton(
                         onPressed: () async {
-                          final value = int.tryParse(_limitController.text) ?? 0;
+                          final value =
+                              int.tryParse(_limitController.text) ?? 0;
                           if (value <= 0) return;
                           await ref.read(appPrefsProvider.notifier).update(
                                 prefs.copyWith(dailyTokenLimit: value),
@@ -457,7 +488,8 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.auto_awesome_outlined),
                   title: Text(r.model),
-                  subtitle: Text('${r.date} · 输入 ${r.promptTokens} / 输出 ${r.completionTokens}'),
+                  subtitle: Text(
+                      '${r.date} · 输入 ${r.promptTokens} / 输出 ${r.completionTokens}'),
                   trailing: Text('${r.totalTokens}'),
                 ),
               ),
@@ -512,7 +544,9 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
                 decoration: const InputDecoration(labelText: '用户名 *'),
               ),
               const SizedBox(height: 12),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: '显示名称')),
+              TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: '显示名称')),
               const SizedBox(height: 12),
               TextField(
                 controller: passwordCtrl,
@@ -526,12 +560,15 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
                 initialValue: role,
                 decoration: const InputDecoration(labelText: '角色'),
                 items: UserRole.values
-                    .map((r) => DropdownMenuItem(value: r, child: Text(r.label)))
+                    .map(
+                        (r) => DropdownMenuItem(value: r, child: Text(r.label)))
                     .toList(),
                 onChanged: (v) => setSheet(() => role = v ?? UserRole.user),
               ),
               const SizedBox(height: 16),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('保存')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('保存')),
             ],
           ),
         ),
@@ -541,7 +578,8 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
 
     final repo = ref.read(repositoryProvider);
     final now = DateTime.now();
-    final user = existing ?? AppUser(
+    final user = existing ??
+        AppUser(
           id: const Uuid().v4(),
           username: '',
           displayName: '',
@@ -553,14 +591,17 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
         ? user.passwordHash
         : AppRepository.hashPassword(passwordCtrl.text);
     await repo.saveUser(user.copyWith(
-      username: usernameCtrl.text.trim().isEmpty ? user.username : usernameCtrl.text.trim(),
+      username: usernameCtrl.text.trim().isEmpty
+          ? user.username
+          : usernameCtrl.text.trim(),
       displayName: nameCtrl.text.trim(),
       passwordHash: passwordHash,
       role: role,
     ));
     ref.invalidate(_usersProvider);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已保存')));
     }
   }
 
@@ -586,7 +627,9 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
             return Card(
               child: ListTile(
                 leading: CircleAvatar(
-                    child: Text(u.displayName.isEmpty ? '?' : u.displayName.substring(0, 1))),
+                    child: Text(u.displayName.isEmpty
+                        ? '?'
+                        : u.displayName.substring(0, 1))),
                 title: Text('${u.displayName}（${u.username}）'),
                 subtitle: Text(u.role.label),
                 trailing: PopupMenuButton<String>(
@@ -594,8 +637,8 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
                     if (v == 'edit') {
                       await _showEditor(u);
                     } else if (u.id == current?.id) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(const SnackBar(content: Text('不能删除当前账号')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('不能删除当前账号')));
                     } else {
                       await ref.read(repositoryProvider).deleteUser(u.id);
                       ref.invalidate(_usersProvider);
@@ -615,8 +658,8 @@ class _UserManageScreenState extends ConsumerState<UserManageScreen> {
   }
 }
 
-final _usersProvider =
-    FutureProvider<List<AppUser>>((ref) => ref.watch(repositoryProvider).getUsers());
+final _usersProvider = FutureProvider<List<AppUser>>(
+    (ref) => ref.watch(repositoryProvider).getUsers());
 
 /// 个人资料与安全。
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -670,12 +713,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       FilledButton(
                         onPressed: () async {
                           await ref.read(repositoryProvider).saveUser(
-                                user.copyWith(displayName: _nameController.text.trim()),
+                                user.copyWith(
+                                    displayName: _nameController.text.trim()),
                               );
                           ref.invalidate(currentUserProvider);
                           if (mounted) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(const SnackBar(content: Text('资料已更新')));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('资料已更新')));
                           }
                         },
                         child: const Text('保存资料'),
@@ -691,7 +735,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('修改密码', style: Theme.of(context).textTheme.titleMedium),
+                      Text('修改密码',
+                          style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _oldPasswordController,
@@ -708,14 +753,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       FilledButton(
                         onPressed: () async {
                           if (user.passwordHash !=
-                              CryptoUtils.hashPassword(_oldPasswordController.text)) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(const SnackBar(content: Text('当前密码错误')));
+                              CryptoUtils.hashPassword(
+                                  _oldPasswordController.text)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('当前密码错误')));
                             return;
                           }
                           if (_newPasswordController.text.isEmpty) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(const SnackBar(content: Text('新密码不能为空')));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('新密码不能为空')));
                             return;
                           }
                           await ref.read(repositoryProvider).saveUser(
@@ -727,8 +773,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           _oldPasswordController.clear();
                           _newPasswordController.clear();
                           if (mounted) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(const SnackBar(content: Text('密码已修改')));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('密码已修改')));
                           }
                         },
                         child: const Text('修改密码'),
@@ -780,7 +826,8 @@ class KernelScreen extends StatelessWidget {
                       children: [
                         Text('命名风格：${t.namingStyles.join('、')}'),
                         const SizedBox(height: 6),
-                        Text('设定范畴：${t.settingCategories.map((c) => c.label).join('、')}'),
+                        Text(
+                            '设定范畴：${t.settingCategories.map((c) => c.label).join('、')}'),
                         const SizedBox(height: 6),
                         Text('大纲模板：${t.outlineTemplate}'),
                       ],

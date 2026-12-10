@@ -30,26 +30,42 @@ final hasUsersProvider = FutureProvider<bool>((ref) async {
   return (await ref.watch(repositoryProvider).getUsers()).isNotEmpty;
 });
 
+/// 当前账号的 id；未登录 / 尚未加载时为空。
+final currentUserIdProvider = Provider<String?>(
+  (ref) => ref.watch(currentUserProvider).valueOrNull?.id,
+);
+
+/// 作品列表按账号隔离：切换账号后 Riverpod 会重新取数。
 final booksProvider = FutureProvider<List<Book>>((ref) async {
-  return ref.watch(repositoryProvider).getBooks();
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(repositoryProvider).getBooks(userId);
 });
 
 /// 全局写作统计：今日码字 / 连续创作 / 累计字数。
 final writingStatsProvider = FutureProvider<WritingStats>((ref) async {
-  return ref.watch(repositoryProvider).getWritingStats();
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return WritingStats.empty;
+  return ref.watch(repositoryProvider).getWritingStats(userId);
 });
 
 /// 每本书的章节数、字数、最后编辑时间。
 final bookStatsProvider = FutureProvider<Map<String, BookStat>>((ref) async {
-  return ref.watch(repositoryProvider).getBookStats();
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return const <String, BookStat>{};
+  return ref.watch(repositoryProvider).getBookStats(userId);
 });
 
 final aiConfigsProvider = FutureProvider<List<AiConfig>>((ref) async {
-  return ref.watch(repositoryProvider).getAiConfigs();
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(repositoryProvider).getAiConfigs(userId);
 });
 
 final defaultAiConfigProvider = FutureProvider<AiConfig?>((ref) async {
-  return ref.watch(repositoryProvider).getDefaultAiConfig();
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return null;
+  return ref.watch(repositoryProvider).getDefaultAiConfig(userId);
 });
 
 /// 应用偏好设置（导航位置、同步、额度、更新端点）。

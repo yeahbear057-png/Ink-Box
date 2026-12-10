@@ -35,7 +35,8 @@ class Chapter {
         updatedAt: DateTime.fromMillisecondsSinceEpoch(m['updatedAt'] as int),
       );
 
-  Chapter copyWith({String? title, String? content, DateTime? updatedAt}) => Chapter(
+  Chapter copyWith({String? title, String? content, DateTime? updatedAt}) =>
+      Chapter(
         id: id,
         bookId: bookId,
         title: title ?? this.title,

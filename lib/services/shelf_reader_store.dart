@@ -9,12 +9,41 @@ import '../domain/shelf/shelf_bookmark.dart';
 /// 与书架分开存：书架保存书的元数据，这里保存阅读痕迹；
 /// 一本书一个 key，删书时不用扫描整张表。
 class ShelfReaderStore {
-  static const String _bookmarkPrefix = 'shelf_bookmarks_v1_';
-  static const String _progressPrefix = 'shelf_progress_v1_';
+  static const String _bookmarkPrefix = 'shelf_bookmarks_v2_';
+  static const String _progressPrefix = 'shelf_progress_v2_';
 
-  Future<List<ShelfBookmark>> loadBookmarks(String bookId) async {
+  // 升级前的 key 没有账号前缀，只允许最早打开这本书的账号继承。
+  static const String _legacyBookmarkPrefix = 'shelf_bookmarks_v1_';
+  static const String _legacyProgressPrefix = 'shelf_progress_v1_';
+  static const String _legacyOwnerPrefix = 'shelf_reader_owner_v1_';
+
+  String _bookmarkKey(String userId, String bookId) =>
+      '$_bookmarkPrefix${userId}_$bookId';
+  String _progressKey(String userId, String bookId) =>
+      '$_progressPrefix${userId}_$bookId';
+
+  Future<bool> _claimLegacy(String userId, String bookId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('$_bookmarkPrefix$bookId');
+    final markerKey = '$_legacyOwnerPrefix$bookId';
+    final marker = prefs.getString(markerKey);
+    if (marker != null) return marker == userId;
+    final legacy = prefs.getString('$_legacyBookmarkPrefix$bookId') ??
+        prefs.getInt('$_legacyProgressPrefix$bookId');
+    if (legacy == null) return false;
+    await prefs.setString(markerKey, userId);
+    return true;
+  }
+
+  Future<List<ShelfBookmark>> loadBookmarks(
+      String userId, String bookId) async {
+    final prefs = await SharedPreferences.getInstance();
+    var raw = prefs.getString(_bookmarkKey(userId, bookId));
+    if (raw == null && await _claimLegacy(userId, bookId)) {
+      raw = prefs.getString('$_legacyBookmarkPrefix$bookId');
+      if (raw != null) {
+        await prefs.setString(_bookmarkKey(userId, bookId), raw);
+      }
+    }
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -31,27 +60,45 @@ class ShelfReaderStore {
   }
 
   Future<void> saveBookmarks(
-      String bookId, List<ShelfBookmark> bookmarks) async {
+    String userId,
+    String bookId,
+    List<ShelfBookmark> bookmarks,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      '$_bookmarkPrefix$bookId',
+      _bookmarkKey(userId, bookId),
       jsonEncode([for (final b in bookmarks) b.toMap()]),
     );
   }
 
-  Future<int?> loadProgress(String bookId) async {
+  Future<int?> loadProgress(String userId, String bookId) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt('$_progressPrefix$bookId');
+    var value = prefs.getInt(_progressKey(userId, bookId));
+    if (value == null && await _claimLegacy(userId, bookId)) {
+      value = prefs.getInt('$_legacyProgressPrefix$bookId');
+      if (value != null) {
+        await prefs.setInt(_progressKey(userId, bookId), value);
+      }
+    }
+    return value;
   }
 
-  Future<void> saveProgress(String bookId, int chapterIndex) async {
+  Future<void> saveProgress(
+    String userId,
+    String bookId,
+    int chapterIndex,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('$_progressPrefix$bookId', chapterIndex);
+    await prefs.setInt(_progressKey(userId, bookId), chapterIndex);
   }
 
-  Future<void> clear(String bookId) async {
+  Future<void> clear(String userId, String bookId) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('$_bookmarkPrefix$bookId');
-    await prefs.remove('$_progressPrefix$bookId');
+    await prefs.remove(_bookmarkKey(userId, bookId));
+    await prefs.remove(_progressKey(userId, bookId));
+    if (prefs.getString('$_legacyOwnerPrefix$bookId') == userId) {
+      await prefs.remove('$_legacyBookmarkPrefix$bookId');
+      await prefs.remove('$_legacyProgressPrefix$bookId');
+    }
   }
 }

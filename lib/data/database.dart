@@ -31,6 +31,7 @@ class AppDatabase {
   ///
   /// v2：books 增加 tags 列（标签体系）。
   /// v3：移除内置的 admin 初始账号；首次启动改为由用户创建管理员。
+  /// v4：书籍与 AI 配置增加 userId，按账号隔离；历史数据归入最早创建的账号。
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       final columns = await db.rawQuery('PRAGMA table_info(books)');
@@ -44,6 +45,31 @@ class AppDatabase {
       // 早期版本会写入 admin / 默认密码的初始账号，这里彻底清掉。
       await db.delete('users', where: 'username = ?', whereArgs: ['admin']);
     }
+    if (oldVersion < 4) {
+      // 有些设备停在 v3 时仍带着 admin，这里再兜一次底。
+      await db.delete('users', where: 'username = ?', whereArgs: ['admin']);
+      await _addUserScopeColumn(db, 'books');
+      await _addUserScopeColumn(db, 'ai_configs');
+      // 老数据是多人共享的：统一归到最早创建的账号，避免升级后凭空消失。
+      final owners =
+          await db.query('users', orderBy: 'createdAt ASC', limit: 1);
+      if (owners.isNotEmpty) {
+        final ownerId = owners.first['id'] as String;
+        await db.update('books', {'userId': ownerId}, where: "userId = ''");
+        await db.update('ai_configs', {'userId': ownerId},
+            where: "userId = ''");
+      }
+    }
+  }
+
+  Future<void> _addUserScopeColumn(Database db, String table) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final has = columns.any((c) => c['name'] == 'userId');
+    if (!has) {
+      await db.execute(
+        "ALTER TABLE $table ADD COLUMN userId TEXT NOT NULL DEFAULT ''",
+      );
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -51,6 +77,7 @@ class AppDatabase {
     batch.execute('''
       CREATE TABLE books (
         id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL DEFAULT '',
         title TEXT NOT NULL,
         author TEXT NOT NULL,
         genre TEXT NOT NULL,
@@ -99,6 +126,7 @@ class AppDatabase {
     batch.execute('''
       CREATE TABLE ai_configs (
         id TEXT PRIMARY KEY,
+        userId TEXT NOT NULL DEFAULT '',
         name TEXT NOT NULL,
         baseUrl TEXT NOT NULL,
         apiKey TEXT NOT NULL,

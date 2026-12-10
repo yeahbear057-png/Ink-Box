@@ -39,7 +39,11 @@ class OutlineNode {
         orderIndex: (m['orderIndex'] as int?) ?? 0,
       );
 
-  OutlineNode copyWith({String? title, String? content, String? parentId, int? orderIndex}) =>
+  OutlineNode copyWith(
+          {String? title,
+          String? content,
+          String? parentId,
+          int? orderIndex}) =>
       OutlineNode(
         id: id,
         bookId: bookId,

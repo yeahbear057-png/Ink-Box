@@ -29,10 +29,12 @@ class RestSyncService implements SyncService {
   final AppRepository _repo;
   final http.Client _client;
 
-  RestSyncService(this._repo, {http.Client? client}) : _client = client ?? http.Client();
+  RestSyncService(this._repo, {http.Client? client})
+      : _client = client ?? http.Client();
 
   @override
-  Future<SyncReport> run({required String endpoint, required String userId}) async {
+  Future<SyncReport> run(
+      {required String endpoint, required String userId}) async {
     final base = endpoint.trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) return const SyncReport(error: '未配置同步端点');
 
@@ -77,7 +79,8 @@ class RestSyncService implements SyncService {
           }
         }
       } else {
-        return SyncReport(pushed: pushed, error: '拉取失败：HTTP ${response.statusCode}');
+        return SyncReport(
+            pushed: pushed, error: '拉取失败：HTTP ${response.statusCode}');
       }
     } catch (e) {
       return SyncReport(pushed: pushed, error: '拉取失败：$e');

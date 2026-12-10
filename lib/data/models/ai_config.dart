@@ -1,5 +1,8 @@
 class AiConfig {
   final String id;
+
+  /// 归属账号：每个账号维护自己的 API Key。
+  final String userId;
   final String name;
   final String baseUrl;
   final String apiKey;
@@ -10,6 +13,7 @@ class AiConfig {
 
   AiConfig({
     required this.id,
+    this.userId = '',
     required this.name,
     required this.baseUrl,
     required this.apiKey,
@@ -27,6 +31,7 @@ class AiConfig {
 
   Map<String, dynamic> toMap() => {
         'id': id,
+        'userId': userId,
         'name': name,
         'baseUrl': baseUrl,
         'apiKey': apiKey,
@@ -38,6 +43,7 @@ class AiConfig {
 
   factory AiConfig.fromMap(Map<String, dynamic> m) => AiConfig(
         id: m['id'] as String,
+        userId: m['userId'] as String? ?? '',
         name: m['name'] as String? ?? '',
         baseUrl: m['baseUrl'] as String? ?? '',
         apiKey: m['apiKey'] as String? ?? '',
@@ -55,9 +61,11 @@ class AiConfig {
     int? maxTokens,
     double? temperature,
     bool? isDefault,
+    String? userId,
   }) =>
       AiConfig(
         id: id,
+        userId: userId ?? this.userId,
         name: name ?? this.name,
         baseUrl: baseUrl ?? this.baseUrl,
         apiKey: apiKey ?? this.apiKey,
