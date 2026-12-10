@@ -1,8 +1,8 @@
 {
-  "version": "1.4.3.0.0",
-  "notes": "1.4.3.0.0 — 修复应用内更新下载失败：github.com 被网络或代理阻断时自动改用 GitHub API 下载安装包；两条通道都失败时给出明确原因。",
+  "version": "1.5.0.0.0",
+  "notes": "1.5.0.0.0 — 新增跨设备云同步：手机与 PC 用同一账号登录会自动绑定同一云端身份，作品、章节、大纲、设定、AI 配置、书架、书签、阅读进度、拆书档案与导入的书籍正文都可互通；本地优先，断网照常写作，联网自动同步；设置-云同步可查看绑定状态与立即同步。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.3.0.0/Moxiap-1.4.3.0.0-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.3.0.0/Moxiap-1.4.3.0.0-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.0/Moxiap-1.5.0.0.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.0/Moxiap-1.5.0.0.0-Setup-win-x64.exe"
   }
 }

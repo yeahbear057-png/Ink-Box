@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../data/app_repository.dart';
 import '../domain/deconstruct/deconstruction_models.dart';
 
 /// 拆书档案：按账号分目录归档在应用文档目录，互不可见。
@@ -44,10 +45,19 @@ class DeconstructionStore {
   }
 
   Future<void> save(DeconstructionResult result,
-      {required String userId}) async {
+      {required String userId, bool enqueue = true}) async {
     final dir = await _dir(userId);
     final file = File(p.join(dir.path, '${result.id}.json'));
     await file.writeAsString(jsonEncode(result.toMap()));
+    if (!enqueue) return;
+    try {
+      await AppRepository().enqueueEntity(
+        'deconstructions',
+        {'userId': userId, ...result.toMap()},
+      );
+    } catch (_) {
+      // 入队失败不影响本地归档。
+    }
   }
 
   Future<List<DeconstructionResult>> list(
@@ -71,9 +81,18 @@ class DeconstructionStore {
     return results.take(limit).toList(growable: false);
   }
 
-  Future<void> delete(String id, {required String userId}) async {
+  Future<void> delete(String id,
+      {required String userId, bool enqueue = true}) async {
     final dir = await _dir(userId);
     final file = File(p.join(dir.path, '$id.json'));
     if (await file.exists()) await file.delete();
+    if (!enqueue) return;
+    try {
+      await AppRepository().enqueueEntity(
+        'deconstructions',
+        {'id': id, 'userId': userId, 'deleted': true},
+        operation: 'delete',
+      );
+    } catch (_) {}
   }
 }

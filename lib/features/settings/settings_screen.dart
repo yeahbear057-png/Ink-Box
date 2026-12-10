@@ -554,6 +554,31 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     }
   }
 
+  Future<void> _bind() async {
+    final user = await ref.read(currentUserProvider.future);
+    if (user == null) return;
+    final endpoint = _endpointController.text.trim();
+    if (endpoint.isEmpty) {
+      setState(() => _message = '请先填写同步服务地址');
+      return;
+    }
+    setState(() {
+      _syncing = true;
+      _message = null;
+    });
+    final result = await ref
+        .read(authServiceProvider)
+        .bindCloud(user: user, endpoint: endpoint);
+    if (!mounted) return;
+    ref.invalidate(currentUserProvider);
+    setState(() {
+      _syncing = false;
+      _message = result.ok
+          ? '已绑定云端身份：${result.cloudUid}（手机与 PC 用同一账号登录即可互通）'
+          : (result.error ?? '绑定失败');
+    });
+  }
+
   Future<void> _syncNow() async {
     final user = await ref.read(currentUserProvider.future);
     if (user == null) return;
@@ -563,10 +588,11 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       _message = null;
     });
     final report = await ref.read(syncServiceProvider).run(
+          user: user,
           endpoint: _endpointController.text.trim(),
-          userId: user.id,
         );
     if (!mounted) return;
+    ref.invalidate(currentUserProvider);
     setState(() {
       _syncing = false;
       _message = report.toString();
@@ -576,6 +602,8 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(appPrefsProvider);
+    final user = ref.watch(currentUserProvider).valueOrNull;
+    final bound = user?.cloudBound ?? false;
     return Scaffold(
       appBar: AppBar(title: const Text('云同步')),
       body: ListView(
@@ -585,14 +613,31 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                '作品默认保存在本机。开启云同步后，变更会先写入本地队列，再推送到你配置的端点；'
-                '远端变更按时间戳执行后写覆盖。未配置端点时完全离线运行。',
+                '作品默认保存在本机。绑定云端后，作品、章节、大纲、设定、AI 配置、'
+                '书架、书签、阅读进度、拆书档案与导入的书籍正文都会在手机与 PC 之间互通。'
+                '变更先写入本地队列，联网时自动同步；断网仍可正常写作。',
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: Icon(
+                bound ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                color: bound ? Colors.teal : Theme.of(context).colorScheme.error,
+              ),
+              title: Text(bound ? '云端已绑定' : '尚未绑定云端'),
+              subtitle: Text(
+                bound
+                    ? '云端身份：${user!.cloudUid}\n手机与 PC 用同一组账号密码登录即可互通。'
+                    : '填写服务地址后点「绑定云端」，两台设备用同一账号登录就会得到同一身份。',
               ),
             ),
           ),
           const SizedBox(height: 12),
           SwitchListTile(
             title: const Text('启用云同步'),
+            subtitle: const Text('关闭后只在本机保存，不再上传或拉取'),
             value: prefs.syncEnabled,
             onChanged: (v) async {
               await ref
@@ -605,14 +650,20 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
             controller: _endpointController,
             decoration: const InputDecoration(
               labelText: '同步服务地址',
-              hintText: 'https://your-cloud-function.example.com/sync',
+              hintText: 'https://你的环境ID.service.tcloudbase.com/moxiap-sync',
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
             children: [
               OutlinedButton(onPressed: _save, child: const Text('保存设置')),
-              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: _syncing ? null : _bind,
+                icon: const Icon(Icons.link),
+                label: const Text('绑定云端'),
+              ),
               FilledButton.icon(
                 onPressed: _syncing ? null : _syncNow,
                 icon: _syncing

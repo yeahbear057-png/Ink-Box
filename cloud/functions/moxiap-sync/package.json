@@ -1,0 +1,12 @@
+{
+  "name": "moxiap-sync",
+  "version": "1.0.0",
+  "description": "墨匣多端云同步 HTTP 服务（腾讯云 CloudBase）",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.2"
+  }
+}

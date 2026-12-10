@@ -2,6 +2,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/app_repository.dart';
 import '../data/models/deconstruction_source.dart';
 import '../domain/market/market_models.dart';
 import '../domain/shelf/shelf_models.dart';
@@ -182,13 +183,23 @@ class ShelfController extends StateNotifier<ShelfState> {
     await _store.deleteText(book);
     // 书签与阅读进度跟着书一起清掉，避免下次导入同名书串进度。
     await ShelfReaderStore().clear(userId, book.id);
-    await _persist(state.books.where((b) => b.id != book.id).toList());
+    // 通知云端删除，否则另一台设备会把这本「已删的书」当成新书又拉回来。
+    try {
+      await AppRepository().enqueueEntity(
+        'shelf_books',
+        {'id': book.id, 'userId': userId, 'deleted': true},
+        operation: 'delete',
+      );
+    } catch (_) {}
+    await _persist(state.books.where((b) => b.id != book.id).toList(),
+        enqueue: false);
   }
 
   Future<String?> readText(ShelfBook book) => _store.readText(book);
 
-  Future<void> _persist(List<ShelfBook> books) async {
-    await _store.saveBooks(userId, books);
+  Future<void> _persist(List<ShelfBook> books,
+      {bool enqueue = true}) async {
+    await _store.saveBooks(userId, books, enqueue: enqueue);
     if (!mounted) return;
     state = ShelfState(books: books, accounts: state.accounts, loading: false);
   }

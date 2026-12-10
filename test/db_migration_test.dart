@@ -113,4 +113,11 @@ void main() {
             .first;
     expect(config['userId'], 'owner');
   });
+
+  test('升级后 users 增加云端绑定列', () async {
+    final db = await AppDatabase().database;
+    final cols = await db.rawQuery('PRAGMA table_info(users)');
+    expect(cols.any((c) => c['name'] == 'cloudUid'), isTrue);
+    expect(cols.any((c) => c['name'] == 'cloudToken'), isTrue);
+  });
 }

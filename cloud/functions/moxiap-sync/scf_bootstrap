@@ -1,0 +1,4 @@
+#!/bin/bash
+# CloudBase HTTP 服务型云函数的启动脚本（必需）。
+# 容器会执行它来启动 Web 服务，服务需监听环境变量 PORT（默认 9000）。
+node index.js

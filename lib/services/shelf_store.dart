@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/app_repository.dart';
 import '../domain/shelf/shelf_models.dart';
 
 /// 书架的本地存储。
@@ -62,12 +63,22 @@ class ShelfStore {
     }
   }
 
-  Future<void> saveBooks(String userId, List<ShelfBook> books) async {
+  Future<void> saveBooks(String userId, List<ShelfBook> books,
+      {bool enqueue = true}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _booksKey(userId),
       jsonEncode([for (final b in books) b.toMap()]),
     );
+    if (!enqueue) return;
+    final repo = AppRepository();
+    for (final b in books) {
+      try {
+        await repo.enqueueEntity('shelf_books', {'userId': userId, ...b.toMap()});
+      } catch (_) {
+        // 入队失败不影响本地保存；下次同步会重新扫描到。
+      }
+    }
   }
 
   Future<List<ShelfAccount>> loadAccounts(String userId) async {
@@ -93,12 +104,21 @@ class ShelfStore {
     }
   }
 
-  Future<void> saveAccounts(String userId, List<ShelfAccount> accounts) async {
+  Future<void> saveAccounts(String userId, List<ShelfAccount> accounts,
+      {bool enqueue = true}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _accountsKey(userId),
       jsonEncode([for (final a in accounts) a.toMap()]),
     );
+    if (!enqueue) return;
+    final repo = AppRepository();
+    for (final a in accounts) {
+      try {
+        await repo.enqueueEntity(
+            'shelf_accounts', {'userId': userId, ...a.toMap()});
+      } catch (_) {}
+    }
   }
 
   /// 把导入的正文写到应用目录，返回文件路径；写不了时返回 null。

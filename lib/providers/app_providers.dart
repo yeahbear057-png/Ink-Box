@@ -9,7 +9,7 @@ import '../data/models/book.dart';
 import '../data/models/writing_stats.dart';
 import '../services/ai_service.dart';
 import '../services/auth_service.dart';
-import '../services/sync_service.dart';
+import '../services/cloud_sync_service.dart';
 import '../services/update_service.dart';
 
 final repositoryProvider = Provider<AppRepository>((ref) => AppRepository());
@@ -17,8 +17,12 @@ final aiServiceProvider =
     Provider<AiService>((ref) => AiService(ref.watch(repositoryProvider)));
 final authServiceProvider =
     Provider<AuthService>((ref) => AuthService(ref.watch(repositoryProvider)));
-final syncServiceProvider = Provider<RestSyncService>(
-    (ref) => RestSyncService(ref.watch(repositoryProvider)));
+final syncServiceProvider = Provider<CloudSyncService>(
+  (ref) => CloudSyncService(
+    ref.watch(repositoryProvider),
+    ref.watch(authServiceProvider),
+  ),
+);
 final updateServiceProvider = Provider<UpdateService>((ref) => UpdateService());
 
 final currentUserProvider = FutureProvider<AppUser?>((ref) async {

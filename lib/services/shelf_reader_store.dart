@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/app_repository.dart';
 import '../domain/shelf/shelf_bookmark.dart';
 
 /// 阅读器的本地状态：书签与「读到第几章」。
@@ -62,13 +63,22 @@ class ShelfReaderStore {
   Future<void> saveBookmarks(
     String userId,
     String bookId,
-    List<ShelfBookmark> bookmarks,
-  ) async {
+    List<ShelfBookmark> bookmarks, {
+    bool enqueue = true,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _bookmarkKey(userId, bookId),
       jsonEncode([for (final b in bookmarks) b.toMap()]),
     );
+    if (!enqueue) return;
+    final repo = AppRepository();
+    for (final b in bookmarks) {
+      try {
+        await repo.enqueueEntity(
+            'shelf_bookmarks', {'userId': userId, ...b.toMap()});
+      } catch (_) {}
+    }
   }
 
   Future<int?> loadProgress(String userId, String bookId) async {
@@ -86,10 +96,20 @@ class ShelfReaderStore {
   Future<void> saveProgress(
     String userId,
     String bookId,
-    int chapterIndex,
-  ) async {
+    int chapterIndex, {
+    bool enqueue = true,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_progressKey(userId, bookId), chapterIndex);
+    if (!enqueue) return;
+    try {
+      await AppRepository().enqueueEntity('shelf_progress', {
+        'id': '$userId::$bookId',
+        'userId': userId,
+        'bookId': bookId,
+        'chapterIndex': chapterIndex,
+      });
+    } catch (_) {}
   }
 
   Future<void> clear(String userId, String bookId) async {

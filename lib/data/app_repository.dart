@@ -286,6 +286,7 @@ class AppRepository {
       {...config.toMap(), 'userId': userId},
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await _enqueue('ai_configs', {...config.toMap(), 'userId': userId});
   }
 
   Future<void> deleteAiConfig(String id, {String? userId}) async {
@@ -375,12 +376,28 @@ class AppRepository {
   }
 
   /// 应用远端变更，按时间戳执行 last-write-wins 冲突处理。
-  Future<void> applyRemoteItem(Map<String, dynamic> remote) async {
+  ///
+  /// [localUserId]：本机当前账号 id。远端记录里的 userId 是「另一台设备上
+  /// 的本地账号 id」，直接写入会导致当前账号看不到，因此应用前统一改写成本机 id。
+  Future<void> applyRemoteItem(Map<String, dynamic> remote,
+      {String? localUserId}) async {
     final entity = remote['entity'] as String?;
-    final payload = remote['payload'] as Map<String, dynamic>?;
-    if (entity == null || payload == null || !_tables.contains(entity)) return;
+    var payload = remote['payload'];
+    if (payload is String) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {
+        return;
+      }
+    }
+    if (entity == null || payload is! Map) return;
+    final map = payload.cast<String, dynamic>();
+    if (localUserId != null && map.containsKey('userId')) {
+      map['userId'] = localUserId;
+    }
+    if (!_tables.contains(entity)) return;
     final remoteTs = (remote['timestamp'] as num?)?.toInt() ?? 0;
-    final id = payload['id'] as String?;
+    final id = map['id'] as String?;
     if (id == null) return;
 
     final db = await _db;
@@ -390,12 +407,11 @@ class AppRepository {
       final localTs = _timestampOf(existing.first);
       if (localTs > remoteTs) return;
     }
-    if (payload['deleted'] == true) {
+    if (map['deleted'] == true) {
       await db.delete(entity, where: 'id = ?', whereArgs: [id]);
       return;
     }
-    await db.insert(entity, payload,
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(entity, map, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static const Set<String> _tables = {
@@ -403,6 +419,7 @@ class AppRepository {
     'chapters',
     'outline_nodes',
     'settings',
+    'ai_configs',
   };
 
   int _timestampOf(Map<String, dynamic> row) {
@@ -425,6 +442,38 @@ class AppRepository {
     );
     await (await _db).insert('sync_queue', item.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// 公共入队接口：书架、书签、阅读进度、拆书档案等非数据库数据也走同一队列。
+  Future<void> enqueueEntity(String entity, Map<String, dynamic> payload,
+          {String operation = 'update'}) =>
+      _enqueue(entity, payload, operation: operation);
+
+  /// 记录远端游标，避免每次拉取全量。
+  Future<void> setSyncCursor(String userId, int cursor) async {
+    await (await _db).insert(
+      'settings',
+      {
+        'id': 'sync_cursor_$userId',
+        'bookId': '',
+        'category': -1,
+        'name': 'sync_cursor',
+        'content': '$cursor',
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<int> getSyncCursor(String userId) async {
+    final rows = await (await _db).query(
+      'settings',
+      where: 'id = ?',
+      whereArgs: ['sync_cursor_$userId'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return 0;
+    return int.tryParse((rows.first['content'] ?? '0').toString()) ?? 0;
   }
 
   String _today() {

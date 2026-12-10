@@ -32,6 +32,8 @@ class AppDatabase {
   /// v2：books 增加 tags 列（标签体系）。
   /// v3：移除内置的 admin 初始账号；首次启动改为由用户创建管理员。
   /// v4：书籍与 AI 配置增加 userId，按账号隔离；历史数据归入最早创建的账号。
+  /// v5：users 增加 cloudUid 与 cloudToken，用于把本地账号绑定到云端同一身份，
+  ///     实现手机与 PC 之间按「同一个人」同步数据。
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       final columns = await db.rawQuery('PRAGMA table_info(books)');
@@ -59,6 +61,25 @@ class AppDatabase {
         await db.update('ai_configs', {'userId': ownerId},
             where: "userId = ''");
       }
+    }
+    if (oldVersion < 5) {
+      await _addCloudColumns(db, 'users');
+    }
+  }
+
+  /// 给 users 增加云端绑定所需的列（cloudUid / cloudToken）。
+  Future<void> _addCloudColumns(Database db, String table) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final names = columns.map((c) => c['name']).toSet();
+    if (!names.contains('cloudUid')) {
+      await db.execute(
+        "ALTER TABLE $table ADD COLUMN cloudUid TEXT NOT NULL DEFAULT ''",
+      );
+    }
+    if (!names.contains('cloudToken')) {
+      await db.execute(
+        "ALTER TABLE $table ADD COLUMN cloudToken TEXT NOT NULL DEFAULT ''",
+      );
     }
   }
 
@@ -143,7 +164,9 @@ class AppDatabase {
         displayName TEXT NOT NULL,
         passwordHash TEXT NOT NULL,
         role INTEGER NOT NULL,
-        createdAt INTEGER NOT NULL
+        createdAt INTEGER NOT NULL,
+        cloudUid TEXT NOT NULL DEFAULT '',
+        cloudToken TEXT NOT NULL DEFAULT ''
       )
     ''');
     batch.execute('''
