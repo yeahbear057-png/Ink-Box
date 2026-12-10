@@ -17,18 +17,22 @@ class AccountScopeMigration {
   static const String _readerOwnerPrefix = 'shelf_reader_owner_v1_';
 
   Future<void> run() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_flag) == true) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_flag) == true) return;
 
-    final users = await AppRepository().getUsers();
-    if (users.isEmpty) return; // 首次安装：还没有账号，等创建后再跑。
-    final owner = users.first.id;
+      final users = await AppRepository().getUsers();
+      if (users.isEmpty) return; // 首次安装：还没有账号，等创建后再跑。
+      final owner = users.first.id;
 
-    await _claimLegacyShelf(prefs, owner);
-    await _claimLegacyReaderMarks(prefs, owner);
-    await _claimLegacyDeconstructions(owner);
+      await _claimLegacyShelf(prefs, owner);
+      await _claimLegacyReaderMarks(prefs, owner);
+      await _claimLegacyDeconstructions(owner);
 
-    await prefs.setBool(_flag, true);
+      await prefs.setBool(_flag, true);
+    } catch (_) {
+      // 数据库未就绪等情况下先跳过，下次启动再试，不能因为迁移把启动卡死。
+    }
   }
 
   Future<void> _claimLegacyShelf(SharedPreferences prefs, String owner) async {
