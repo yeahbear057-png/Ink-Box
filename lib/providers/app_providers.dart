@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants.dart';
+import '../core/sync_scheduler.dart';
 import '../data/app_repository.dart';
 import '../data/models/ai_config.dart';
 import '../data/models/app_user.dart';
@@ -17,12 +18,15 @@ final aiServiceProvider =
     Provider<AiService>((ref) => AiService(ref.watch(repositoryProvider)));
 final authServiceProvider =
     Provider<AuthService>((ref) => AuthService(ref.watch(repositoryProvider)));
-final syncServiceProvider = Provider<CloudSyncService>(
-  (ref) => CloudSyncService(
+final syncServiceProvider = Provider<CloudSyncService>((ref) {
+  final service = CloudSyncService(
     ref.watch(repositoryProvider),
     ref.watch(authServiceProvider),
-  ),
-);
+  );
+  // 让本地变更触发的防抖同步走同一个实例。
+  SyncScheduler.instance.runner = service.autoRun;
+  return service;
+});
 final updateServiceProvider = Provider<UpdateService>((ref) => UpdateService());
 
 final currentUserProvider = FutureProvider<AppUser?>((ref) async {
@@ -83,7 +87,7 @@ class AppPrefs {
   const AppPrefs({
     this.navPosition = NavPosition.left,
     this.syncEnabled = false,
-    this.syncEndpoint = '',
+    this.syncEndpoint = AppConstants.defaultSyncEndpoint,
     this.dailyTokenLimit = 200000,
     this.updateEndpoint = '',
   });
@@ -116,7 +120,11 @@ class AppPrefsNotifier extends StateNotifier<AppPrefs> {
           ? NavPosition.bottom
           : NavPosition.left,
       syncEnabled: prefs.getBool(AppConstants.prefSyncEnabled) ?? false,
-      syncEndpoint: prefs.getString(AppConstants.prefSyncEndpoint) ?? '',
+      syncEndpoint: (prefs.getString(AppConstants.prefSyncEndpoint) ?? '')
+          .trim()
+          .isEmpty
+          ? AppConstants.defaultSyncEndpoint
+          : prefs.getString(AppConstants.prefSyncEndpoint)!.trim(),
       dailyTokenLimit: prefs.getInt(AppConstants.prefDailyTokenLimit) ?? 200000,
       updateEndpoint: prefs.getString(AppConstants.prefUpdateEndpoint) ?? '',
     );

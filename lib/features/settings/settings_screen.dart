@@ -526,56 +526,40 @@ class SyncScreen extends ConsumerStatefulWidget {
 }
 
 class _SyncScreenState extends ConsumerState<SyncScreen> {
-  late final TextEditingController _endpointController;
   bool _syncing = false;
   String? _message;
 
-  @override
-  void initState() {
-    super.initState();
-    _endpointController =
-        TextEditingController(text: ref.read(appPrefsProvider).syncEndpoint);
-  }
-
-  @override
-  void dispose() {
-    _endpointController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
+  /// 开启/关闭云同步。开启时立刻自动绑定云端身份并同步一次，
+  /// 用户不需要填写地址，也不需要单独点「绑定」。
+  Future<void> _setEnabled(bool value) async {
     final prefs = ref.read(appPrefsProvider);
-    await ref.read(appPrefsProvider.notifier).update(
-          prefs.copyWith(syncEndpoint: _endpointController.text.trim()),
-        );
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('已保存')));
-    }
-  }
+    await ref
+        .read(appPrefsProvider.notifier)
+        .update(prefs.copyWith(syncEnabled: value));
 
-  Future<void> _bind() async {
-    final user = await ref.read(currentUserProvider.future);
-    if (user == null) return;
-    final endpoint = _endpointController.text.trim();
-    if (endpoint.isEmpty) {
-      setState(() => _message = '请先填写同步服务地址');
+    if (!value) {
+      setState(() => _message = '已关闭：内容只保存在本机，不再上传或拉取。');
       return;
     }
+
+    final user = await ref.read(currentUserProvider.future);
+    if (user == null || !mounted) return;
+
     setState(() {
       _syncing = true;
-      _message = null;
+      _message = '正在自动绑定并同步…';
     });
-    final result = await ref
-        .read(authServiceProvider)
-        .bindCloud(user: user, endpoint: endpoint);
+    final report = await ref.read(syncServiceProvider).run(
+          user: user,
+          endpoint: prefs.syncEndpoint,
+        );
     if (!mounted) return;
     ref.invalidate(currentUserProvider);
     setState(() {
       _syncing = false;
-      _message = result.ok
-          ? '已绑定云端身份：${result.cloudUid}（手机与 PC 用同一账号登录即可互通）'
-          : (result.error ?? '绑定失败');
+      _message = report.ok
+          ? '云同步已开启，${report.toString()}'
+          : '云同步已开启，但本次同步未完成：${report.error}';
     });
   }
 
@@ -585,11 +569,11 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     if (!mounted) return;
     setState(() {
       _syncing = true;
-      _message = null;
+      _message = '正在同步…';
     });
     final report = await ref.read(syncServiceProvider).run(
           user: user,
-          endpoint: _endpointController.text.trim(),
+          endpoint: ref.read(appPrefsProvider).syncEndpoint,
         );
     if (!mounted) return;
     ref.invalidate(currentUserProvider);
@@ -613,9 +597,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                '作品默认保存在本机。绑定云端后，作品、章节、大纲、设定、AI 配置、'
-                '书架、书签、阅读进度、拆书档案与导入的书籍正文都会在手机与 PC 之间互通。'
-                '变更先写入本地队列，联网时自动同步；断网仍可正常写作。',
+                '作品默认保存在本机。打开下面的开关即可自动在手机与 PC 之间同步：'
+                '作品、章节、大纲、设定、AI 配置、书架、书签、阅读进度、拆书档案与导入的书籍正文。'
+                '地址已内置，无需填写；改动后会自动同步，断网仍可正常写作，联网后自动补上。',
               ),
             ),
           ),
@@ -624,58 +608,40 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
             child: ListTile(
               leading: Icon(
                 bound ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-                color: bound ? Colors.teal : Theme.of(context).colorScheme.error,
+                color: bound
+                    ? Colors.teal
+                    : Theme.of(context).colorScheme.outline,
               ),
-              title: Text(bound ? '云端已绑定' : '尚未绑定云端'),
+              title: Text(
+                bound
+                    ? '云端已连接'
+                    : (prefs.syncEnabled ? '连接中，首次同步会自动绑定' : '尚未开启云同步'),
+              ),
               subtitle: Text(
                 bound
                     ? '云端身份：${user!.cloudUid}\n手机与 PC 用同一组账号密码登录即可互通。'
-                    : '填写服务地址后点「绑定云端」，两台设备用同一账号登录就会得到同一身份。',
+                    : '打开下方开关后会自动连接云端；同一账号在另一台设备登录，内容自动互通。',
               ),
             ),
           ),
           const SizedBox(height: 12),
           SwitchListTile(
             title: const Text('启用云同步'),
-            subtitle: const Text('关闭后只在本机保存，不再上传或拉取'),
+            subtitle: const Text('开启后自动同步；关闭则只保存在本机'),
             value: prefs.syncEnabled,
-            onChanged: (v) async {
-              await ref
-                  .read(appPrefsProvider.notifier)
-                  .update(prefs.copyWith(syncEnabled: v));
-            },
+            onChanged: _syncing ? null : _setEnabled,
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _endpointController,
-            decoration: const InputDecoration(
-              labelText: '同步服务地址',
-              hintText: 'https://你的环境ID.service.tcloudbase.com/moxiap-sync',
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(onPressed: _save, child: const Text('保存设置')),
-              OutlinedButton.icon(
-                onPressed: _syncing ? null : _bind,
-                icon: const Icon(Icons.link),
-                label: const Text('绑定云端'),
-              ),
-              FilledButton.icon(
-                onPressed: _syncing ? null : _syncNow,
-                icon: _syncing
-                    ? const SizedBox(
-                        height: 16,
-                        width: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.sync),
-                label: const Text('立即同步'),
-              ),
-            ],
+          FilledButton.icon(
+            onPressed: (_syncing || !prefs.syncEnabled) ? null : _syncNow,
+            icon: _syncing
+                ? const SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+            label: const Text('立即同步'),
           ),
           if (_message != null) ...[
             const SizedBox(height: 16),

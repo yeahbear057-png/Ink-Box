@@ -81,13 +81,16 @@ class CloudSyncService {
     return refreshed ?? user;
   }
 
-  /// 静默自动同步：仅当用户启用了同步、配置了地址、且账号已登录时执行。
-  /// 用于登录后与启动时，失败不打扰用户（离线是正常状态）。
+  /// 静默自动同步：仅当用户启用了同步且已登录时执行。
+  /// 服务地址内置，用户无需填写；未配置自定义地址时使用内置地址。
+  /// 失败不打扰用户（离线是正常状态）。
   Future<void> autoRun() async {
     final prefs = await SharedPreferences.getInstance();
     final enabled = prefs.getBool(AppConstants.prefSyncEnabled) ?? false;
-    final endpoint = prefs.getString(AppConstants.prefSyncEndpoint) ?? '';
-    if (!enabled || endpoint.trim().isEmpty) return;
+    if (!enabled) return;
+    final custom = (prefs.getString(AppConstants.prefSyncEndpoint) ?? '').trim();
+    final endpoint =
+        custom.isEmpty ? AppConstants.defaultSyncEndpoint : custom;
     final user = await _auth.currentUser();
     if (user == null) return;
     try {

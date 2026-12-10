@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0.0.0",
-  "notes": "1.5.0.0.0 — 新增跨设备云同步：手机与 PC 用同一账号登录会自动绑定同一云端身份，作品、章节、大纲、设定、AI 配置、书架、书签、阅读进度、拆书档案与导入的书籍正文都可互通；本地优先，断网照常写作，联网自动同步；设置-云同步可查看绑定状态与立即同步。",
+  "version": "1.5.0.0.1",
+  "notes": "1.5.0.0.1 — 云同步改为全自动：服务地址内置，用户只需打开「云同步」开关；开启后自动绑定云端身份并在每次改动后自动同步，不再需要手动填地址或点按钮。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.0/Moxiap-1.5.0.0.0-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.0/Moxiap-1.5.0.0.0-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.1/Moxiap-1.5.0.0.1-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.1/Moxiap-1.5.0.0.1-Setup-win-x64.exe"
   }
 }

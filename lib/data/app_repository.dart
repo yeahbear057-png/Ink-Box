@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/constants.dart';
 import '../core/crypto_utils.dart';
+import '../core/sync_scheduler.dart';
 import 'database.dart';
 import 'models/ai_config.dart';
 import 'models/app_user.dart';
@@ -442,6 +443,8 @@ class AppRepository {
     );
     await (await _db).insert('sync_queue', item.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace);
+    // 本地写入成功 → 安排一次防抖自动同步（未开启云同步时 runner 内部直接返回）。
+    SyncScheduler.instance.request();
   }
 
   /// 公共入队接口：书架、书签、阅读进度、拆书档案等非数据库数据也走同一队列。
