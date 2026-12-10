@@ -1,8 +1,8 @@
 {
-  "version": "1.3.1",
-  "notes": "1.3.1 — 修复点开书架里的书后卡死（Windows 未响应）：阅读器按目录分章、章内分块渲染，不再一次性排版整本书；新增目录、书签与阅读进度记忆。",
+  "version": "1.4.0",
+  "notes": "1.4.0 — 应用内自动转码：导入 txt 时识别 GBK / GB18030 并转成 Unicode，不再需要另存为 UTF-8；同名书重新导入会覆盖原条目并保留书签与阅读进度。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.3.1/Moxiap-1.3.1-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.3.1/Moxiap-1.3.1-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.0/Moxiap-1.4.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.0/Moxiap-1.4.0-Setup-win-x64.exe"
   }
 }

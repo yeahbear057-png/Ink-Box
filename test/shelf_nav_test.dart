@@ -1,14 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxiap/core/constants.dart';
+import 'package:moxiap/data/models/deconstruction_source.dart';
 import 'package:moxiap/domain/market/market_models.dart';
 import 'package:moxiap/domain/shelf/shelf_models.dart';
 import 'package:moxiap/providers/nav_order_provider.dart';
 import 'package:moxiap/providers/shelf_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-MarketPlatform get _qidian =>
-    MarketCatalog.platformById('qidian')!;
+MarketPlatform get _qidian => MarketCatalog.platformById('qidian')!;
 
 const MarketBook _book = MarketBook(
   rank: 1,
@@ -103,6 +103,25 @@ void main() {
     expect(back.origin, 'market');
     expect(back.readable, isFalse);
     expect(back.addedAt, book.addedAt);
+  });
+
+  test('同名本地书重新导入会覆盖原条目，保留同一个 id', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final controller = container.read(shelfProvider.notifier);
+
+    final first = await controller.addImported(
+      ExtractedText(text: '旧正文内容。' * 40, sourceName: '斗破.txt'),
+      title: '斗破苍穹',
+    );
+    final second = await controller.addImported(
+      ExtractedText(text: '新正文内容，这次更完整一些。' * 60, sourceName: '斗破.txt'),
+      title: '斗破苍穹',
+    );
+
+    expect(second.id, first.id);
+    expect(container.read(shelfProvider).books.length, 1);
+    expect(second.chars, greaterThan(first.chars));
   });
 
   test('导航顺序会过滤未知入口并补齐缺失入口', () {

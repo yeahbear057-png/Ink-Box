@@ -525,8 +525,29 @@ class _StartDeconstructDialogState extends State<_StartDeconstructDialog> {
                     _FactChip(
                         '${_toc.volumes.where((v) => v.title.isNotEmpty).length} 卷'),
                   _FactChip('可切 $blocks 段'),
+                  if (widget.source.transcoded)
+                    _FactChip('已转码 ${widget.source.encoding}'),
                 ],
               ),
+              if (widget.source.transcoded) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: MoxiapTheme.jadeTint.withValues(alpha: .7),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(
+                    '检测到 ${widget.source.encoding} 编码，已自动转成 Unicode 再分析，'
+                    '不再需要另存为 UTF-8。',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      height: 1.6,
+                      color: MoxiapTheme.jade,
+                    ),
+                  ),
+                ),
+              ],
               if (showToc) ...[
                 const SizedBox(height: 18),
                 Row(

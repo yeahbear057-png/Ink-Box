@@ -83,7 +83,8 @@ class ShelfBook {
         addedAt: (map['addedAt'] as num?)?.toInt() ?? 0,
       );
 
-  ShelfBook copyWith({String? textPath, int? chars}) => ShelfBook(
+  ShelfBook copyWith({String? textPath, int? chars, String? intro}) =>
+      ShelfBook(
         id: id,
         title: title,
         author: author,
@@ -91,7 +92,7 @@ class ShelfBook {
         subCategory: subCategory,
         words: words,
         status: status,
-        intro: intro,
+        intro: intro ?? this.intro,
         url: url,
         platformId: platformId,
         platformName: platformName,

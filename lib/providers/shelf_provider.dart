@@ -129,13 +129,36 @@ class ShelfController extends StateNotifier<ShelfState> {
     String platformName = '本地导入',
     String? title,
   }) async {
-    final id = _uuid.v4();
-    final textPath = await _store.saveText(id, source.text);
+    final resolvedTitle =
+        (title ?? '').trim().isEmpty ? source.sourceName : title!.trim();
     final plain = source.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     final intro = plain.length <= 120 ? plain : '${plain.substring(0, 120)}…';
+
+    // 同名本地书视为「重新导入」：覆盖正文，保留同一个 id，
+    // 这样书签与阅读进度不会因为换了份文件就丢。
+    final existing = state.books.where(
+      (b) => !b.fromMarket && b.title == resolvedTitle,
+    );
+    if (existing.isNotEmpty) {
+      final old = existing.first;
+      final path = await _store.saveText(old.id, source.text);
+      final updated = old.copyWith(
+        textPath: path ?? old.textPath,
+        chars: source.charCount,
+        intro: intro,
+      );
+      await _persist([
+        updated,
+        ...state.books.where((b) => b.id != old.id),
+      ]);
+      return updated;
+    }
+
+    final id = _uuid.v4();
+    final textPath = await _store.saveText(id, source.text);
     final entry = ShelfBook(
       id: id,
-      title: (title ?? '').trim().isEmpty ? source.sourceName : title!.trim(),
+      title: resolvedTitle,
       platformId: 'local',
       platformName: platformName,
       origin: 'import',
