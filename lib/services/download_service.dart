@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -24,13 +25,20 @@ class DownloadService {
 
   final http.Client _client;
 
-  DownloadService({http.Client? client}) : _client = client ?? http.Client();
+  /// 测试时可注入临时目录。
+  final Future<Directory> Function()? _directoryProvider;
+
+  DownloadService(
+      {http.Client? client, Future<Directory> Function()? directoryProvider})
+      : _client = client ?? http.Client(),
+        _directoryProvider = directoryProvider;
 
   /// 更新包存放目录。
   ///
   /// Android 使用应用外部私有目录（无需存储权限，且可被 FileProvider 共享）；
   /// 桌面端优先使用系统下载目录。
   Future<Directory> downloadDirectory() async {
+    if (_directoryProvider != null) return _directoryProvider();
     Directory base;
     if (Platform.isAndroid) {
       base = await getExternalStorageDirectory() ??
@@ -47,19 +55,124 @@ class DownloadService {
   }
 
   /// 流式下载安装包，避免把整个文件读进内存。
+  ///
+  /// GitHub 的 `github.com/.../releases/download/...` 在部分网络里会被阻断，
+  /// 这种情况下改用 `api.github.com` 解析资源 id 再下载（同一条网络策略下
+  /// API 通常仍可访问），不需要用户换代理。
   Future<File> download(
     String url, {
     DownloadProgressCallback? onProgress,
   }) async {
-    final uri = Uri.parse(url);
-    final dir = await downloadDirectory();
-    final target = File(p.join(dir.path, _resolveFileName(uri)));
-
-    if (await target.exists()) {
-      await target.delete();
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) {
+      throw UpdateException('下载地址无效：$url');
     }
 
-    final response = await _client.send(http.Request('GET', uri));
+    final attempts = <Future<File> Function()>[];
+    if (_isGitHubRelease(uri)) {
+      attempts.add(() => _downloadViaGitHubApi(uri, onProgress: onProgress));
+      attempts.add(() => _downloadDirect(uri, onProgress: onProgress));
+    } else {
+      attempts.add(() => _downloadDirect(uri, onProgress: onProgress));
+    }
+
+    Object? lastError;
+    for (var i = 0; i < attempts.length; i++) {
+      try {
+        return await attempts[i]();
+      } catch (e) {
+        lastError = e;
+        if (i + 1 < attempts.length && onProgress != null) {
+          // 换下一个通道时不重置进度，界面按收到的字节数重新爬升。
+          onProgress(0, null);
+        }
+      }
+    }
+    throw UpdateException(_friendlyError(lastError));
+  }
+
+  static bool _isGitHubRelease(Uri uri) {
+    if (uri.host != 'github.com' && uri.host != 'www.github.com') return false;
+    final segments = uri.pathSegments;
+    return segments.length >= 6 &&
+        segments[2] == 'releases' &&
+        segments[3] == 'download';
+  }
+
+  /// 通过 GitHub API 找到同名的 Release 资源，再以 octet-stream 下载。
+  Future<File> _downloadViaGitHubApi(
+    Uri releaseUri, {
+    DownloadProgressCallback? onProgress,
+  }) async {
+    final segments = releaseUri.pathSegments;
+    final owner = segments[0];
+    final repo = segments[1];
+    final tag = segments[4];
+    final assetName = Uri.decodeComponent(segments[5]);
+
+    final metaUri = Uri.parse(
+      'https://api.github.com/repos/$owner/$repo/releases/tags/$tag',
+    );
+    final meta = await _client.get(metaUri, headers: {
+      'Accept': 'application/vnd.github+json',
+      'User-Agent': 'Moxiap-Updater',
+    }).timeout(const Duration(seconds: 20));
+    if (meta.statusCode != HttpStatus.ok) {
+      throw UpdateException(
+        'GitHub API 返回 ${meta.statusCode}，无法解析安装包地址',
+      );
+    }
+
+    Map<String, dynamic>? target;
+    try {
+      final decoded = jsonDecode(meta.body);
+      if (decoded is Map) {
+        final assets = decoded['assets'];
+        if (assets is List) {
+          for (final item in assets) {
+            if (item is Map && item['name'] == assetName) {
+              target = item.cast<String, dynamic>();
+              break;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // 交给下面的统一错误处理。
+    }
+    final id = target?['id'];
+    if (id == null) {
+      throw UpdateException('这个版本里找不到安装包 $assetName');
+    }
+
+    final apiAsset = Uri.parse(
+      'https://api.github.com/repos/$owner/$repo/releases/assets/$id',
+    );
+    return _downloadDirect(
+      apiAsset,
+      onProgress: onProgress,
+      fileName: assetName,
+      extraHeaders: {'Accept': 'application/octet-stream'},
+    );
+  }
+
+  Future<File> _downloadDirect(
+    Uri uri, {
+    DownloadProgressCallback? onProgress,
+    String? fileName,
+    Map<String, String>? extraHeaders,
+  }) async {
+    final dir = await downloadDirectory();
+    final name = fileName ?? _resolveFileName(uri);
+    final target = File(p.join(dir.path, name));
+    if (await target.exists()) await target.delete();
+
+    final request = http.Request('GET', uri);
+    request.headers['User-Agent'] = 'Moxiap-Updater';
+    if (extraHeaders != null) request.headers.addAll(extraHeaders);
+
+    final response =
+        await _client.send(request).timeout(const Duration(seconds: 30));
     if (response.statusCode != HttpStatus.ok) {
       throw UpdateException('下载失败：服务器返回 ${response.statusCode}');
     }
@@ -78,11 +191,25 @@ class DownloadService {
       await sink.close();
     }
 
-    if (total != null && received != total) {
+    if (total != null && total > 0 && received != total) {
       await target.delete();
       throw UpdateException('下载不完整（$received / $total 字节），请重试');
     }
     return target;
+  }
+
+  static String _friendlyError(Object? error) {
+    if (error == null) return '下载失败，请重试';
+    final text = error.toString();
+    if (text.contains('SocketException') ||
+        text.contains('ClientException') ||
+        text.contains('TimeoutException') ||
+        text.contains('连接') ||
+        text.contains('超时')) {
+      return '无法连接下载服务器（已自动尝试 GitHub API 通道）。'
+          '请检查网络或代理后重试：$text';
+    }
+    return text;
   }
 
   String _resolveFileName(Uri uri) {

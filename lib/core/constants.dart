@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.4.2.0.0';
-  static const int buildNumber = 17;
+  static const String appVersion = '1.4.3.0.0';
+  static const int buildNumber = 18;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 4;
 
@@ -47,6 +47,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.4.3.0.0 — 修复应用内更新下载失败：github.com 被网络或代理阻断时，改用 GitHub API 解析安装包并下载；两条通道都失败时给出明确原因，不再只报 SocketException。',
     '1.4.2.0.0 — 账号数据隔离：作品、章节、大纲、设定、写作统计、拆书档案、书架收藏、书签与阅读进度、AI 模型配置都只属于当前账号，其他账号看不到；升级时旧数据归到最早创建的账号。',
     '1.4.1.0.0 — 移除内置初始账号与登录页提示，首次启动由用户自己创建管理员；书架目录识别支持「正文」前缀，能正确列出第一章等章节名；码字界面新增字号、行距、四种背景、宋体/黑体与首行缩进；版本更新记录页加入安卓安装包二维码。版本号从此扩展为四段式（1.4.1.0.0）。',
     '1.4.0 — 应用内自动转码：导入 txt 时识别 GBK / GB18030 并转成 Unicode，不再需要先另存为 UTF-8；书名、正文、目录一起还原。同名书重新导入会覆盖原条目并保留书签与阅读进度。',

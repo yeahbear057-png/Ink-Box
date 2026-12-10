@@ -249,7 +249,7 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
           : '正在下载…',
       UpdatePhase.downloaded => '更新包已下载，可以安装',
       UpdatePhase.installing => '正在调起安装…',
-      UpdatePhase.error => '检查失败',
+      UpdatePhase.error => (info?.hasUpdate ?? false) ? '更新失败' : '检查失败',
       UpdatePhase.idle => '尚未检查',
     };
 

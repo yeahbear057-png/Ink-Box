@@ -1,7 +1,7 @@
 name: moxiap
 description: "墨匣 - 跨平台 AI 小说创作工具（Windows / Android / iOS）"
 publish_to: none
-version: 1.4.2+17
+version: 1.4.3+18
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
