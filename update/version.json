@@ -1,8 +1,8 @@
 {
-  "version": "1.4.0",
-  "notes": "1.4.0 — 应用内自动转码：导入 txt 时识别 GBK / GB18030 并转成 Unicode，不再需要另存为 UTF-8；同名书重新导入会覆盖原条目并保留书签与阅读进度。",
+  "version": "1.4.1.0.0",
+  "notes": "1.4.1.0.0 — 移除内置初始账号，首次启动创建自己的管理员；书架目录支持「正文」前缀并显示章节名；码字界面支持字号、行距、背景、字体与首行缩进；版本页新增安卓下载二维码。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.0/Moxiap-1.4.0-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.0/Moxiap-1.4.0-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.1.0.0/Moxiap-1.4.1.0.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.4.1.0.0/Moxiap-1.4.1.0.0-Setup-win-x64.exe"
   }
 }

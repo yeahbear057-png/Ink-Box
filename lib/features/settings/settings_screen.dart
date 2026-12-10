@@ -98,7 +98,7 @@ class SettingsScreen extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.history),
               title: const Text('版本更新记录'),
-              subtitle: Text('当前版本 ${AppConstants.appVersion}'),
+              subtitle: Text('当前版本 V${AppConstants.appVersion}'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                 context,
@@ -271,7 +271,7 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('当前版本：${AppConstants.appVersion}'),
+                  const Text('当前版本：V${AppConstants.appVersion}'),
                   const SizedBox(height: 8),
                   Text(status),
                   if (state.message != null) ...[
@@ -331,6 +331,63 @@ class _UpdateScreenState extends ConsumerState<UpdateScreen> {
                           label: const Text('立即安装'),
                         ),
                     ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 18,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Image.asset(
+                    'assets/android_download_qr.png',
+                    width: 132,
+                    height: 132,
+                    filterQuality: FilterQuality.none,
+                  ),
+                  SizedBox(
+                    width: 300,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '手机安装 · Android',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '用手机扫码直接下载 arm64 安装包（绝大多数机型适用）。'
+                          '二维码指向「最新版本」的固定地址，以后发版不用换码。',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          'https://github.com/yeahbear057-png/Ink-Box/'
+                          'releases/latest/download/Moxiap-Android-arm64.apk',
+                          style: MoxiapTheme.caption(
+                            size: 10.5,
+                            spacing: .2,
+                            color: MoxiapTheme.inkFaint,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '32 位旧机型请在 Release 页选择 armv7 包。',
+                          style: MoxiapTheme.caption(
+                            size: 10.5,
+                            spacing: .2,
+                            color: MoxiapTheme.inkFaint,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

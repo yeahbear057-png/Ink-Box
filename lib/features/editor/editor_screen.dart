@@ -2,14 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../core/theme.dart';
 import '../../data/models/book.dart';
 import '../../data/models/chapter.dart';
 import '../../domain/kernel/creation_kernel.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/editor_prefs.dart';
 import '../../services/ai_service.dart';
+import 'first_line_indent.dart';
 
 class _AiRequest {
   final int maxTokens;
@@ -78,7 +79,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   Future<void> _save({bool silent = false}) async {
     if (_current == null) return;
     final updated = _current!.copyWith(
-      title: _titleController.text.trim().isEmpty ? '未命名章节' : _titleController.text.trim(),
+      title: _titleController.text.trim().isEmpty
+          ? '未命名章节'
+          : _titleController.text.trim(),
       content: _contentController.text,
       updatedAt: DateTime.now(),
     );
@@ -91,7 +94,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     });
     ref.invalidate(booksProvider);
     if (!silent) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已保存')));
     }
   }
 
@@ -124,7 +128,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   Future<void> _deleteChapter(Chapter chapter) async {
     if (_chapters.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('至少保留一个章节')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('至少保留一个章节')));
       return;
     }
     final ok = await showDialog<bool>(
@@ -133,7 +138,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         title: const Text('删除章节'),
         content: Text('确定删除「${chapter.title}」？'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
@@ -153,7 +160,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   Future<void> _aiContinue() async {
     final config = await ref.read(defaultAiConfigProvider.future);
-    if (config == null || config.apiKey.trim().isEmpty || config.baseUrl.trim().isEmpty) {
+    if (config == null ||
+        config.apiKey.trim().isEmpty ||
+        config.baseUrl.trim().isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('请先在「设置 → AI 模型配置」中添加模型与 API Key')),
@@ -171,7 +180,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final user = await ref.read(currentUserProvider.future);
     final kernel = CreationKernel(widget.book);
     final text = _contentController.text;
-    final recent = text.length > 1500 ? text.substring(text.length - 1500) : text;
+    final recent =
+        text.length > 1500 ? text.substring(text.length - 1500) : text;
 
     if (!mounted) return;
     setState(() {
@@ -201,7 +211,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('AI 续写失败：$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('AI 续写失败：$e')));
       }
     }
     if (mounted) setState(() => _aiBusy = false);
@@ -218,6 +229,46 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     _save(silent: true);
   }
 
+  /// 「应用到本章」：给当前章节的每一段补首行缩进。
+  Future<void> _applyIndent() async {
+    final before = _contentController.text;
+    final after = applyFirstLineIndent(before);
+    if (after == before) {
+      _snack('本章段落已经都有缩进了');
+      return;
+    }
+    final selection = _contentController.selection;
+    _contentController.value = TextEditingValue(
+      text: after,
+      selection: selection.isValid
+          ? TextSelection.collapsed(
+              offset: selection.baseOffset.clamp(0, after.length))
+          : const TextSelection.collapsed(offset: 0),
+    );
+    await _save(silent: true);
+    if (mounted) _snack('已为本章每一段加上首行缩进');
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openEditorSettings() async {
+    final current = ref.read(editorPrefsProvider);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _EditorSettingsSheet(
+        initial: current,
+        onChanged: (value) =>
+            ref.read(editorPrefsProvider.notifier).update(value),
+        onApplyIndent: _applyIndent,
+      ),
+    );
+  }
+
   Widget _chapterList({bool embedded = false}) {
     return Column(
       children: [
@@ -229,7 +280,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           )
         else
           const DrawerHeader(
-            child: Icon(Icons.auto_stories, size: 48, color: MoxiapTheme.cinnabar),
+            child:
+                Icon(Icons.auto_stories, size: 48, color: MoxiapTheme.cinnabar),
           ),
         Expanded(
           child: ListView.builder(
@@ -240,10 +292,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               return ListTile(
                 selected: selected,
                 selectedTileColor: MoxiapTheme.cinnabar.withOpacity(0.08),
-                title: Text(chapter.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text(chapter.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text('${chapter.wordCount} 字'),
                 onTap: () {
-                  if (!embedded && Navigator.canPop(context)) Navigator.pop(context);
+                  if (!embedded && Navigator.canPop(context))
+                    Navigator.pop(context);
                   _switchChapter(chapter);
                 },
                 onLongPress: () => _deleteChapter(chapter),
@@ -281,7 +335,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               Icon(Icons.auto_awesome, size: 18, color: MoxiapTheme.cinnabar),
               const SizedBox(width: 6),
               Text('AI 续写预览',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: MoxiapTheme.cinnabar)),
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: MoxiapTheme.cinnabar)),
               const Spacer(),
               if (_aiBusy)
                 const SizedBox(
@@ -331,14 +387,31 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       );
     }
 
+    final prefs = ref.watch(editorPrefsProvider);
+    final paperBg = Color(prefs.paper.background);
+    final paperFg = Color(prefs.paper.foreground);
+    final writingFont =
+        prefs.serif ? MoxiapTheme.serifFamily : MoxiapTheme.serifFallback.last;
+
     final editor = Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: TextField(
             controller: _titleController,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-            decoration: const InputDecoration(labelText: '章节标题', border: InputBorder.none, filled: false),
+            style: TextStyle(
+              fontFamily: writingFont,
+              fontSize: prefs.fontSize + 4,
+              color: paperFg,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1,
+            ),
+            decoration: InputDecoration(
+              labelText: '章节标题',
+              labelStyle: TextStyle(color: paperFg.withValues(alpha: .45)),
+              border: InputBorder.none,
+              filled: false,
+            ),
           ),
         ),
         Expanded(
@@ -349,12 +422,25 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               maxLines: null,
               expands: true,
               textAlignVertical: TextAlignVertical.top,
-              decoration: const InputDecoration(
+              cursorColor: MoxiapTheme.cinnabar,
+              inputFormatters:
+                  prefs.indent ? [FirstLineIndentFormatter()] : null,
+              decoration: InputDecoration(
                 hintText: '在此落笔…',
+                hintStyle: TextStyle(
+                  color: paperFg.withValues(alpha: .35),
+                  fontSize: prefs.fontSize,
+                ),
                 border: InputBorder.none,
                 filled: false,
               ),
-              style: const TextStyle(height: 1.7, fontSize: 15),
+              style: TextStyle(
+                height: prefs.lineHeight,
+                fontSize: prefs.fontSize,
+                color: paperFg,
+                fontFamily: writingFont,
+                letterSpacing: .2,
+              ),
             ),
           ),
         ),
@@ -363,7 +449,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
-            border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+            border:
+                Border(top: BorderSide(color: Theme.of(context).dividerColor)),
           ),
           child: Row(
             children: [
@@ -387,17 +474,267 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.book.title)),
+      appBar: AppBar(
+        title: Text(widget.book.title),
+        actions: [
+          IconButton(
+            tooltip: '码字设置',
+            icon: const Icon(Icons.tune, size: 20),
+            onPressed: _openEditorSettings,
+          ),
+        ],
+      ),
       drawer: _isDesktop ? null : Drawer(child: _chapterList()),
-      body: _isDesktop
-          ? Row(
-              children: [
-                SizedBox(width: 220, child: _chapterList(embedded: true)),
-                const VerticalDivider(width: 1),
-                Expanded(child: editor),
-              ],
-            )
-          : editor,
+      body: ColoredBox(
+        color: paperBg,
+        child: _isDesktop
+            ? Row(
+                children: [
+                  Container(
+                    color: Theme.of(context).colorScheme.surface,
+                    child: SizedBox(
+                        width: 220, child: _chapterList(embedded: true)),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: editor),
+                ],
+              )
+            : editor,
+      ),
+    );
+  }
+}
+
+/// 码字设置：字号、行距、背景、字体与首行缩进。
+class _EditorSettingsSheet extends StatefulWidget {
+  const _EditorSettingsSheet({
+    required this.initial,
+    required this.onChanged,
+    required this.onApplyIndent,
+  });
+
+  final EditorPrefs initial;
+  final ValueChanged<EditorPrefs> onChanged;
+  final Future<void> Function() onApplyIndent;
+
+  @override
+  State<_EditorSettingsSheet> createState() => _EditorSettingsSheetState();
+}
+
+class _EditorSettingsSheetState extends State<_EditorSettingsSheet> {
+  late EditorPrefs _prefs = widget.initial;
+
+  void _update(EditorPrefs value) {
+    setState(() => _prefs = value);
+    widget.onChanged(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = Color(_prefs.paper.background);
+    final fg = Color(_prefs.paper.foreground);
+    final font =
+        _prefs.serif ? MoxiapTheme.serifFamily : MoxiapTheme.serifFallback.last;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 18,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text('码字设置',
+                      style: MoxiapTheme.serif(size: 17, letterSpacing: 2)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => _update(const EditorPrefs()),
+                    child: const Text('恢复默认'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: bg,
+                  border: Border.all(color: MoxiapTheme.paperLine),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Text(
+                  '夜色像一层薄墨，慢慢浸过窗纸。\n他提笔，写下今天的第一句话。',
+                  style: TextStyle(
+                    fontFamily: font,
+                    fontSize: _prefs.fontSize,
+                    height: _prefs.lineHeight,
+                    color: fg,
+                    letterSpacing: .2,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _SettingRow(
+                label: '字号',
+                value: _prefs.fontSize.toStringAsFixed(0),
+                child: Slider(
+                  value: _prefs.fontSize,
+                  min: EditorPrefs.minFontSize,
+                  max: EditorPrefs.maxFontSize,
+                  divisions: 13,
+                  label: _prefs.fontSize.toStringAsFixed(0),
+                  onChanged: (v) => _update(_prefs.copyWith(fontSize: v)),
+                ),
+              ),
+              _SettingRow(
+                label: '行距',
+                value: _prefs.lineHeight.toStringAsFixed(1),
+                child: Slider(
+                  value: _prefs.lineHeight,
+                  min: EditorPrefs.minLineHeight,
+                  max: EditorPrefs.maxLineHeight,
+                  divisions: 12,
+                  label: _prefs.lineHeight.toStringAsFixed(1),
+                  onChanged: (v) => _update(_prefs.copyWith(lineHeight: v)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '背景',
+                style: MoxiapTheme.caption(
+                  size: 11.5,
+                  spacing: .6,
+                  color: MoxiapTheme.inkFaint,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final paper in EditorPaper.values)
+                    InkWell(
+                      onTap: () => _update(_prefs.copyWith(paper: paper)),
+                      borderRadius: BorderRadius.circular(3),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Color(paper.background),
+                          border: Border.all(
+                            color: _prefs.paper == paper
+                                ? MoxiapTheme.cinnabar
+                                : MoxiapTheme.paperLine,
+                            width: _prefs.paper == paper ? 1.4 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_prefs.paper == paper) ...[
+                              Icon(Icons.check,
+                                  size: 13, color: Color(paper.foreground)),
+                              const SizedBox(width: 4),
+                            ],
+                            Text(
+                              paper.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(paper.foreground),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    '字体',
+                    style: MoxiapTheme.caption(
+                      size: 11.5,
+                      spacing: .6,
+                      color: MoxiapTheme.inkFaint,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  ChoiceChip(
+                    label: const Text('宋体'),
+                    selected: _prefs.serif,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => _update(_prefs.copyWith(serif: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('黑体'),
+                    selected: !_prefs.serif,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => _update(_prefs.copyWith(serif: false)),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('首行缩进'),
+                subtitle: const Text('回车后自动补两个全角空格；粘贴的旧段落可用下面的按钮统一处理'),
+                value: _prefs.indent,
+                onChanged: (v) => _update(_prefs.copyWith(indent: v)),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await widget.onApplyIndent();
+                },
+                icon: const Icon(Icons.format_indent_increase, size: 17),
+                label: const Text('应用到本章所有段落'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingRow extends StatelessWidget {
+  const _SettingRow(
+      {required this.label, required this.value, required this.child});
+
+  final String label;
+  final String value;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: MoxiapTheme.caption(
+                size: 11.5,
+                spacing: .6,
+                color: MoxiapTheme.inkFaint,
+              ),
+            ),
+            const Spacer(),
+            Text(value, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+        child,
+      ],
     );
   }
 }

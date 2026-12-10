@@ -13,14 +13,21 @@ import '../services/sync_service.dart';
 import '../services/update_service.dart';
 
 final repositoryProvider = Provider<AppRepository>((ref) => AppRepository());
-final aiServiceProvider = Provider<AiService>((ref) => AiService(ref.watch(repositoryProvider)));
-final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref.watch(repositoryProvider)));
-final syncServiceProvider =
-    Provider<RestSyncService>((ref) => RestSyncService(ref.watch(repositoryProvider)));
+final aiServiceProvider =
+    Provider<AiService>((ref) => AiService(ref.watch(repositoryProvider)));
+final authServiceProvider =
+    Provider<AuthService>((ref) => AuthService(ref.watch(repositoryProvider)));
+final syncServiceProvider = Provider<RestSyncService>(
+    (ref) => RestSyncService(ref.watch(repositoryProvider)));
 final updateServiceProvider = Provider<UpdateService>((ref) => UpdateService());
 
 final currentUserProvider = FutureProvider<AppUser?>((ref) async {
   return ref.watch(authServiceProvider).currentUser();
+});
+
+/// 本地是否已经存在账号；为空时先引导创建管理员，而不是给默认账号。
+final hasUsersProvider = FutureProvider<bool>((ref) async {
+  return (await ref.watch(repositoryProvider).getUsers()).isNotEmpty;
 });
 
 final booksProvider = FutureProvider<List<Book>>((ref) async {
@@ -102,9 +109,10 @@ class AppPrefsNotifier extends StateNotifier<AppPrefs> {
     await prefs.setBool(AppConstants.prefSyncEnabled, value.syncEnabled);
     await prefs.setString(AppConstants.prefSyncEndpoint, value.syncEndpoint);
     await prefs.setInt(AppConstants.prefDailyTokenLimit, value.dailyTokenLimit);
-    await prefs.setString(AppConstants.prefUpdateEndpoint, value.updateEndpoint);
+    await prefs.setString(
+        AppConstants.prefUpdateEndpoint, value.updateEndpoint);
   }
 }
 
-final appPrefsProvider =
-    StateNotifierProvider<AppPrefsNotifier, AppPrefs>((ref) => AppPrefsNotifier());
+final appPrefsProvider = StateNotifierProvider<AppPrefsNotifier, AppPrefs>(
+    (ref) => AppPrefsNotifier());

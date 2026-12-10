@@ -95,12 +95,22 @@ class DeconstructToc {
 class TocDetector {
   const TocDetector();
 
+  /// 章节标题：允许「正文 / 正文卷 / VIP」这类前缀（很多盗版 txt 带）。
   static final RegExp chapterPattern = RegExp(
-    r'^[ \t\u3000]*(第[0-9０-９零一二三四五六七八九十百千两]+[章回节][^\n]{0,40}'
+    r'^[ \t\u3000]*(?:(?:正文卷?|作品正文|[Vv][Ii][Pp]卷?)[ \t\u3000]*)?'
+    r'(第[0-9０-９零一二三四五六七八九十百千两]+[章回节][^\n]{0,40}'
     r'|(?:序章|楔子|引子|尾声|后记|番外)[^\n]{0,30}'
     r'|(?:Chapter|CHAPTER)[ \t]+\d+[^\n]{0,40})[ \t\u3000]*$',
     multiLine: true,
   );
+
+  static final RegExp _titlePrefix = RegExp(
+    r'^(?:正文卷?|作品正文|[Vv][Ii][Pp]卷?)[ \t\u3000]*',
+  );
+
+  /// 去掉「正文」等前缀，目录里只显示真正的章节名。
+  static String cleanTitle(String raw) =>
+      raw.replaceFirst(_titlePrefix, '').trim();
 
   static final RegExp volumePattern = RegExp(
     r'^[ \t\u3000]*(第[0-9０-９零一二三四五六七八九十百千两]+[卷部篇集][^\n]{0,30}'
@@ -134,7 +144,7 @@ class TocDetector {
         final localStart = matches[i].start;
         final localEnd =
             i + 1 < matches.length ? matches[i + 1].start : volumeText.length;
-        final title = matches[i].group(0)!.trim();
+        final title = cleanTitle(matches[i].group(0)!);
         final body = volumeText.substring(localStart, localEnd);
         if (body.length - title.length < 30) continue;
 

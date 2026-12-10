@@ -1,10 +1,10 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.4.0';
-  static const int buildNumber = 15;
+  static const String appVersion = '1.4.1.0.0';
+  static const int buildNumber = 16;
   static const String dbName = 'moxiap.db';
-  static const int dbVersion = 2;
+  static const int dbVersion = 3;
 
   /// 更新清单的内置地址，按顺序尝试，第一个成功即用。
   ///
@@ -18,10 +18,6 @@ class AppConstants {
     'https://api.github.com/repos/yeahbear057-png/Ink-Box/contents/update/version.json',
   ];
 
-  /// 首次启动创建的超级管理员账号，登录后请立即修改密码。
-  static const String defaultAdminUsername = 'admin';
-  static const String defaultAdminPassword = 'moxiap2026';
-
   static const String prefCurrentUserId = 'current_user_id';
   static const String prefNavPosition = 'nav_position';
   static const String prefNavOrder = 'nav_order';
@@ -33,6 +29,11 @@ class AppConstants {
   static const String prefUpdateSkippedVersion = 'update_skipped_version';
   static const String prefUpdateLastPromptAt = 'update_last_prompt_at';
   static const String prefUpdateLastCheckAt = 'update_last_check_at';
+  static const String prefEditorFontSize = 'editor_font_size';
+  static const String prefEditorLineHeight = 'editor_line_height';
+  static const String prefEditorPaper = 'editor_paper';
+  static const String prefEditorSerif = 'editor_serif';
+  static const String prefEditorIndent = 'editor_indent';
 
   /// 导航入口的默认顺序（id 与 AdaptiveShell 中的目录对应）。
   static const List<String> defaultNavOrder = [
@@ -46,6 +47,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.4.1.0.0 — 移除内置初始账号与登录页提示，首次启动由用户自己创建管理员；书架目录识别支持「正文」前缀，能正确列出第一章等章节名；码字界面新增字号、行距、四种背景、宋体/黑体与首行缩进；版本更新记录页加入安卓安装包二维码。版本号从此扩展为四段式（1.4.1.0.0）。',
     '1.4.0 — 应用内自动转码：导入 txt 时识别 GBK / GB18030 并转成 Unicode，不再需要先另存为 UTF-8；书名、正文、目录一起还原。同名书重新导入会覆盖原条目并保留书签与阅读进度。',
     '1.3.1 — 修复点开书架里的导入书后卡死、Windows 显示「未响应」：阅读改为按目录分章、章内再分块渲染，不再把整本书一次性排版；阅读器新增目录（宽屏常驻 / 窄屏抽屉）、书签（可增删、跳转、标记）与阅读进度记忆，下次打开回到上次章节。',
     '1.3.0 — 新增「书架」：市场里的书可一键收藏，支持导入本机 TXT / EPUB 等文件，导入后可直接拆解；市场新增跨平台搜索，平台扩充到 9 家（新增 17K、塔读、纵横、飞卢、刺猬猫）；拆书导入后自动识别目录，可按章或按卷勾选分析范围；「书籍库」更名为「作品」并移除搜索框；全站页头字号统一；左侧导航长按 5 秒后可拖动排序。',

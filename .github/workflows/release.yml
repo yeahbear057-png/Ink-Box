@@ -197,6 +197,10 @@ jobs:
           pick 'app-armeabi-v7a-release.apk'  "Moxiap-${VERSION}-Android-armv7.apk"
           pick 'app-x86_64-release.apk'       "Moxiap-${VERSION}-Android-x86_64.apk"
           pick 'app-release.aab'              "Moxiap-${VERSION}-Android.aab"
+          # 固定别名的安卓包：版本页二维码指向 releases/latest/download/Moxiap-Android-arm64.apk，
+          # 这样二维码永远指向最新版，不必每版重画。
+          cp "release/Moxiap-${VERSION}-Android-arm64.apk" "release/Moxiap-Android-arm64.apk"
+          cp "release/Moxiap-${VERSION}-Android-armv7.apk" "release/Moxiap-Android-armv7.apk"
           ls -lh release
           (cd release && sha256sum * > ../SHA256SUMS.txt)
 

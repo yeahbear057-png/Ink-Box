@@ -39,13 +39,33 @@ void main() {
     expect(text.substring(toc.chapters.first.start, toc.chapters.first.end),
         contains('正文内容占位'));
     for (var i = 1; i < toc.chapters.length; i++) {
-      expect(toc.chapters[i].start, greaterThanOrEqualTo(toc.chapters[i - 1].end));
+      expect(
+          toc.chapters[i].start, greaterThanOrEqualTo(toc.chapters[i - 1].end));
       expect(toc.chapters[i].start - toc.chapters[i - 1].end, lessThan(80));
     }
   });
 
+  test('带「正文」前缀的章节标题也能识别，并去掉前缀', () {
+    final text = [
+      '正文 第一章 陨落的天才',
+      '正文。' * 900,
+      '正文 第二章 斗气大陆',
+      '正文。' * 900,
+      '正文 第八章 神秘的老者',
+      '正文。' * 900,
+    ].join('\n\n');
+    final toc = detector.detect(text);
+
+    expect(toc.detected, isTrue);
+    expect(toc.chapters.length, 3);
+    expect(toc.chapters.first.title, '第一章 陨落的天才');
+    expect(toc.chapters.last.title, '第八章 神秘的老者');
+    expect(toc.chapters.any((c) => c.title.contains('正文')), isFalse);
+  });
+
   test('没有章节标题时标记为未识别，并给出等距占位块', () {
-    final text = List.generate(40, (i) => '第 $i 段：' + ('内容。' * 120)).join('\n\n');
+    final text =
+        List.generate(40, (i) => '第 $i 段：' + ('内容。' * 120)).join('\n\n');
     final toc = detector.detect(text);
 
     expect(toc.detected, isFalse);

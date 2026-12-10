@@ -2,7 +2,6 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../core/constants.dart';
-import '../core/crypto_utils.dart';
 
 /// SQLite 数据库单例，负责建表、升级与首次启动初始化。
 class AppDatabase {
@@ -31,13 +30,19 @@ class AppDatabase {
   /// 版本迁移：逐版累加，必须保持幂等。
   ///
   /// v2：books 增加 tags 列（标签体系）。
+  /// v3：移除内置的 admin 初始账号；首次启动改为由用户创建管理员。
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       final columns = await db.rawQuery('PRAGMA table_info(books)');
       final hasTags = columns.any((c) => c['name'] == 'tags');
       if (!hasTags) {
-        await db.execute("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+        await db.execute(
+            "ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
       }
+    }
+    if (oldVersion < 3) {
+      // 早期版本会写入 admin / 默认密码的初始账号，这里彻底清掉。
+      await db.delete('users', where: 'username = ?', whereArgs: ['admin']);
     }
   }
 
@@ -135,15 +140,6 @@ class AppDatabase {
       )
     ''');
     await batch.commit(noResult: true);
-
-    // 首次启动创建超级管理员。
-    await db.insert('users', {
-      'id': 'user_bootstrap_admin',
-      'username': AppConstants.defaultAdminUsername,
-      'displayName': '超级管理员',
-      'passwordHash': CryptoUtils.hashPassword(AppConstants.defaultAdminPassword),
-      'role': 0,
-      'createdAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    // 不再创建默认账号：首次启动由用户自己设置管理员（AuthGate → 初始化界面）。
   }
 }
