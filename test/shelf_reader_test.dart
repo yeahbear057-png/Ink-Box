@@ -151,6 +151,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.list_alt));
     await tester.pumpAndSettle();
     expect(find.text('目录'), findsOneWidget);
+
+    // 抽屉里选章：切到第 2 章并关掉抽屉，而不是把整个页面 pop 掉。
+    await tester.tap(find.text('第2章 夜行 2').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('这是第2章的正文'), findsWidgets);
+    expect(find.text('目录'), findsNothing);
+    expect(find.text('长夜行'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
