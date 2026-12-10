@@ -12,6 +12,7 @@ import '../../services/text_extract.dart';
 import '../common/page_header.dart';
 import '../deconstruct/deconstruction_screen.dart';
 import 'shelf_auth_dialog.dart';
+import 'shelf_reader_screen.dart';
 
 /// 书架：把各大平台看到的书与本地导入的书收在一处，标记来源、随时开读或拆解。
 ///
@@ -150,15 +151,10 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
       await _openUrl(book.url);
       return;
     }
-    final text = await ref.read(shelfProvider.notifier).readText(book);
-    if (!mounted) return;
-    if (text == null || text.isEmpty) {
-      _snack('这本书的正文没有保存下来（可能导入时写入失败），可以重新导入。');
-      return;
-    }
-    await showDialog(
-      context: context,
-      builder: (_) => _ShelfReader(book: book, text: text),
+    // 阅读器自己按章读取与渲染，避免一次把几百字万正文交给单个 Text。
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ShelfReaderScreen(book: book)),
     );
   }
 
@@ -832,74 +828,6 @@ class _EmptyShelf extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ------------------------------------------------------------------ 阅读
-class _ShelfReader extends StatelessWidget {
-  const _ShelfReader({required this.book, required this.text});
-
-  final ShelfBook book;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final width = size.width < 700 ? size.width * .9 : 680.0;
-    final height = size.height * .62;
-
-    return AlertDialog(
-      title: Row(
-        children: [
-          Expanded(
-            child:
-                Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          Text(
-            '${book.chars} 字',
-            style: MoxiapTheme.caption(size: 11, spacing: .2),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: width,
-        height: height,
-        child: SingleChildScrollView(
-          child: SelectableText(
-            text,
-            style: const TextStyle(
-              fontSize: 13.5,
-              height: 1.9,
-              color: MoxiapTheme.inkSoft,
-              letterSpacing: .2,
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context), child: const Text('关闭')),
-        FilledButton.icon(
-          onPressed: () async {
-            final navigator = Navigator.of(context);
-            navigator.pop();
-            await navigator.push(
-              MaterialPageRoute(
-                builder: (_) => DeconstructionScreen(
-                  initialSource: ExtractedText(
-                    text: text,
-                    sourceName: book.title,
-                    format: 'TXT',
-                  ),
-                ),
-              ),
-            );
-          },
-          icon: const Icon(Icons.auto_stories_outlined, size: 16),
-          label: const Text('拆解此书'),
-        ),
-      ],
     );
   }
 }

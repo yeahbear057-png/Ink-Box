@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../data/models/deconstruction_source.dart';
 import '../domain/market/market_models.dart';
 import '../domain/shelf/shelf_models.dart';
+import '../services/shelf_reader_store.dart';
 import '../services/shelf_store.dart';
 
 final shelfStoreProvider = Provider<ShelfStore>((ref) => ShelfStore());
@@ -149,6 +150,8 @@ class ShelfController extends StateNotifier<ShelfState> {
 
   Future<void> remove(ShelfBook book) async {
     await _store.deleteText(book);
+    // 书签与阅读进度跟着书一起清掉，避免下次导入同名书串进度。
+    await ShelfReaderStore().clear(book.id);
     await _persist(state.books.where((b) => b.id != book.id).toList());
   }
 

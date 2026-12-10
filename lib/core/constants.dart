@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.3.0';
-  static const int buildNumber = 13;
+  static const String appVersion = '1.3.1';
+  static const int buildNumber = 14;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 2;
 
@@ -46,6 +46,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.3.1 — 修复点开书架里的导入书后卡死、Windows 显示「未响应」：阅读改为按目录分章、章内再分块渲染，不再把整本书一次性排版；阅读器新增目录（宽屏常驻 / 窄屏抽屉）、书签（可增删、跳转、标记）与阅读进度记忆，下次打开回到上次章节。',
     '1.3.0 — 新增「书架」：市场里的书可一键收藏，支持导入本机 TXT / EPUB 等文件，导入后可直接拆解；市场新增跨平台搜索，平台扩充到 9 家（新增 17K、塔读、纵横、飞卢、刺猬猫）；拆书导入后自动识别目录，可按章或按卷勾选分析范围；「书籍库」更名为「作品」并移除搜索框；全站页头字号统一；左侧导航长按 5 秒后可拖动排序。',
     '1.2.0 — 新增「市场」板块：内置起点、番茄、七猫、晋江等平台的畅销与热门榜单，可看排名、题材分布、字数与新书占比；拆书支持自定义分段数与按卷拆分，超长文本改为连续切块逐一分析，不再只取头尾；更新日志改为完整保留所有历史版本。',
     '1.1.5 — 修复拆书「全部片段提炼失败」：模型返回空正文时不再静默丢弃，会自动缩短原文并加大输出预算重试；全部分段失败时改用原文摘录直接汇总，不再因为一句笼统提示白跑一遍。失败原因现在会明确指出是输出被截断、思考链耗尽预算，还是上下文超限。',
