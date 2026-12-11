@@ -13,7 +13,13 @@ import '../../services/ai_service.dart';
 import 'outline_exporter.dart';
 
 class OutlineScreen extends ConsumerStatefulWidget {
-  const OutlineScreen({super.key});
+  const OutlineScreen({super.key, this.book, this.onlyLevel});
+
+  /// 从作品工作台进入时锁定这本书；为空则默认取第一本并可切换。
+  final Book? book;
+
+  /// 只看某一层（大纲 / 卷纲 / 章纲）；为空则三层都显示。
+  final OutlineLevel? onlyLevel;
 
   @override
   ConsumerState<OutlineScreen> createState() => _OutlineScreenState();
@@ -30,6 +36,7 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
   @override
   void initState() {
     super.initState();
+    _genLevel = widget.onlyLevel ?? OutlineLevel.outline;
     _initBook();
   }
 
@@ -40,6 +47,12 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
   }
 
   Future<void> _initBook() async {
+    if (widget.book != null) {
+      if (!mounted) return;
+      setState(() => _book = widget.book);
+      await _loadNodes();
+      return;
+    }
     final books = await ref.read(booksProvider.future);
     if (!mounted || books.isEmpty) return;
     setState(() => _book = books.first);
@@ -285,9 +298,11 @@ class _OutlineScreenState extends ConsumerState<OutlineScreen> {
   }
 
   Widget _treeView() {
+    final levels =
+        widget.onlyLevel == null ? OutlineLevel.values : [widget.onlyLevel!];
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: OutlineLevel.values.map((level) {
+      children: levels.map((level) {
         final list = _nodes.where((n) => n.level == level).toList()
           ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
         return Column(

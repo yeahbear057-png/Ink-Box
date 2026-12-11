@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.5.0.0.1';
-  static const int buildNumber = 20;
+  static const String appVersion = '1.5.0.0.2';
+  static const int buildNumber = 21;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 5;
 
@@ -38,6 +38,8 @@ class AppConstants {
   static const String prefEditorPaper = 'editor_paper';
   static const String prefEditorSerif = 'editor_serif';
   static const String prefEditorIndent = 'editor_indent';
+  static const String prefReaderPaper = 'reader_paper';
+  static const String prefReaderFontSize = 'reader_font_size';
 
   /// 导航入口的默认顺序（id 与 AdaptiveShell 中的目录对应）。
   static const List<String> defaultNavOrder = [
@@ -51,6 +53,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.5.0.0.2 — 作品改为工作台：打开作品先看到正文码字、大纲、卷纲、章纲、人物卡与设定，不再直接进入码字页；书架去掉平台授权，市场点书签直接加入；导入书支持一键改名；阅读器新增自定义背景与字号、左右翻页，读到本章最后一页继续翻会自动进入下一章。',
     '1.5.0.0.1 — 云同步改为全自动：服务地址内置，用户只需打开「云同步」开关；开启后自动绑定云端身份并在每次改动后自动同步，不再需要手动填地址或点按钮。',
     '1.5.0.0.0 — 新增跨设备云同步：手机与 PC 用同一账号登录会自动绑定同一云端身份，作品、章节、大纲、设定、AI 配置、书架、书签、阅读进度、拆书档案与导入的书籍正文都可互通；本地优先，断网照常写作，联网自动同步；设置-云同步可查看绑定状态与立即同步。',
     '1.4.3.0.0 — 修复应用内更新下载失败：github.com 被网络或代理阻断时，改用 GitHub API 解析安装包并下载；两条通道都失败时给出明确原因，不再只报 SocketException。',

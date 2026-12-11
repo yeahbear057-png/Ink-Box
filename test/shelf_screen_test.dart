@@ -27,7 +27,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('书架空状态给出导入与授权入口', (tester) async {
+  testWidgets('书架空状态给出导入入口，不再要求平台授权', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -40,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('书架'), findsOneWidget);
-    expect(find.text('平台授权'), findsOneWidget);
+    expect(find.text('平台授权'), findsNothing);
     expect(find.textContaining('还 空 着'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, '导入书'), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -66,18 +66,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('已收藏的书展示来源标记与授权状态', (tester) async {
+  testWidgets('已收藏的书展示来源标记，不再展示授权状态', (tester) async {
     SharedPreferences.setMockInitialValues({
       'shelf_books_v1': jsonEncode([_book().toMap()]),
-      'shelf_accounts_v1': jsonEncode([
-        const ShelfAccount(
-          platformId: 'qidian',
-          platformName: '起点中文网',
-          account: '13800001234',
-          token: 't',
-          authorizedAt: 0,
-        ).toMap(),
-      ]),
     });
 
     tester.view.physicalSize = const Size(1200, 900);
@@ -93,8 +84,7 @@ void main() {
 
     expect(find.text('山河入墨'), findsOneWidget);
     expect(find.text('平台收藏'), findsOneWidget);
-    expect(find.textContaining('138****34'), findsOneWidget);
-    expect(find.textContaining('已授权 1 个平台'), findsOneWidget);
+    expect(find.textContaining('已授权'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

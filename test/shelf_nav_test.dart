@@ -26,35 +26,23 @@ const MarketBook _book = MarketBook(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('未授权平台时加入书架会被拒绝，并指明需要授权', () async {
+  test('加入书架不再需要平台授权', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final controller = container.read(shelfProvider.notifier);
 
-    await expectLater(
-      () => controller.addFromMarket(_book, _qidian),
-      throwsA(isA<ShelfAuthRequired>()),
-    );
-    expect(container.read(shelfProvider).books, isEmpty);
+    final entry = await controller.addFromMarket(_book, _qidian);
+    expect(entry.title, '玄鉴仙族');
+    expect(entry.fromMarket, isTrue);
+    expect(container.read(shelfProvider).books.length, 1);
   });
 
-  test('授权后可加入书架，重复加入不产生副本，移出后清空', () async {
+  test('重复加入不产生副本，移出后清空', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final controller = container.read(shelfProvider.notifier);
 
-    await controller.authorize(
-      platformId: 'qidian',
-      platformName: '起点中文网',
-      account: '13800001234',
-    );
-    expect(container.read(shelfProvider).authorized('qidian'), isTrue);
-    expect(container.read(shelfProvider).accountOf('qidian')?.maskedAccount,
-        '138****34');
-
     final first = await controller.addFromMarket(_book, _qidian);
-    expect(first.title, '玄鉴仙族');
-    expect(first.fromMarket, isTrue);
     expect(first.platformName, '起点中文网');
 
     final again = await controller.addFromMarket(_book, _qidian);
@@ -63,34 +51,24 @@ void main() {
 
     await controller.remove(first);
     expect(container.read(shelfProvider).books, isEmpty);
-
-    // 移出书架不影响授权状态。
-    expect(container.read(shelfProvider).authorized('qidian'), isTrue);
   });
 
-  test('授权记录写入本地，重新加载后仍在', () async {
+  test('改名只换显示名，保留同一个 id 与正文路径', () async {
     final container = ProviderContainer();
+    addTearDown(container.dispose);
     final controller = container.read(shelfProvider.notifier);
-    await controller.authorize(
-      platformId: 'qimao',
-      platformName: '七猫中文网',
-      account: '墨小七',
-    );
-    await controller.addFromMarket(
-      const MarketBook(rank: 2, title: '盖世神医', author: '张三', category: '都市'),
-      MarketCatalog.platformById('qimao')!,
-    );
 
-    final restored = ProviderContainer();
-    addTearDown(restored.dispose);
-    final state = restored.read(shelfProvider);
-    // 构造时异步加载，给它一拍。
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    final loaded = restored.read(shelfProvider);
-    expect(state.loading || loaded.books.isNotEmpty, isTrue);
-    expect(loaded.accounts.any((a) => a.platformId == 'qimao'), isTrue);
-    expect(loaded.books.any((b) => b.title == '盖世神医'), isTrue);
-    container.dispose();
+    final book = await controller.addImported(
+      ExtractedText(text: '正文内容。' * 80, sourceName: '斗破.txt'),
+      title: '斗破苍穹',
+    );
+    final renamed = await controller.rename(book, '斗破苍穹（精校版）');
+
+    expect(renamed, isNotNull);
+    expect(renamed!.id, book.id);
+    expect(renamed.title, '斗破苍穹（精校版）');
+    expect(renamed.textPath, book.textPath);
+    expect(container.read(shelfProvider).books.single.title, '斗破苍穹（精校版）');
   });
 
   test('书架条目可序列化往返，正文路径为空时视为不可读', () {

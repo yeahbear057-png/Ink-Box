@@ -110,7 +110,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('市场：点书签加入书架前先走平台授权', (tester) async {
+  testWidgets('市场：点书签直接加入书架，不再要求平台授权', (tester) async {
     tester.view.physicalSize = const Size(1100, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -121,8 +121,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.bookmark_add_outlined).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('授权起点中文网账号'), findsOneWidget);
-    expect(find.textContaining('不会保存你的平台密码'), findsOneWidget);
+    expect(find.textContaining('授权'), findsNothing);
+    expect(find.textContaining('已加入书架'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

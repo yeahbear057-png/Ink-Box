@@ -7,8 +7,8 @@ import '../../data/models/book.dart';
 import '../../data/models/writing_stats.dart';
 import '../../providers/app_providers.dart';
 import '../common/page_header.dart';
-import '../editor/editor_screen.dart';
 import 'new_book_dialog.dart';
+import 'work_screen.dart';
 
 /// 作品：作者自己的书（方案 A · 宣纸书阁）。
 ///
@@ -30,7 +30,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _openEditor(Book book) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => EditorScreen(book: book)),
+      MaterialPageRoute(builder: (_) => WorkScreen(book: book)),
     );
     if (!mounted) return;
     _refresh();

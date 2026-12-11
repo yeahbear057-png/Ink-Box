@@ -15,7 +15,10 @@ import '../../services/ai_service.dart';
 enum _GenMode { naming, background, personality, relationship }
 
 class GeneratorScreen extends ConsumerStatefulWidget {
-  const GeneratorScreen({super.key});
+  const GeneratorScreen({super.key, this.book});
+
+  /// 从作品工作台进入时锁定这本书；为空则默认取第一本并可切换。
+  final Book? book;
 
   @override
   ConsumerState<GeneratorScreen> createState() => _GeneratorScreenState();
@@ -56,6 +59,12 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
   }
 
   Future<void> _initBook() async {
+    if (widget.book != null) {
+      if (!mounted) return;
+      setState(() => _book = widget.book);
+      await _loadHistory();
+      return;
+    }
     final books = await ref.read(booksProvider.future);
     if (!mounted || books.isEmpty) return;
     setState(() => _book = books.first);

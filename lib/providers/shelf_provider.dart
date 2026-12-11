@@ -51,12 +51,15 @@ class ShelfController extends StateNotifier<ShelfState> {
     // 依赖（当前账号）变化时 Riverpod 会重建 controller，
     // 这里先把 store 固定住，避免异步回来时 ref 已随旧 controller 销毁。
     _store = _ref.read(shelfStoreProvider);
-    _load();
+    _ready = _load();
   }
 
   final Ref _ref;
   final String userId;
   late final ShelfStore _store;
+
+  /// 首次加载完成信号；写操作先等它，避免「加载中」把刚写入的书覆盖掉。
+  late final Future<void> _ready;
   final Uuid _uuid = const Uuid();
 
   Future<void> _load() async {
@@ -74,6 +77,7 @@ class ShelfController extends StateNotifier<ShelfState> {
     required String platformName,
     required String account,
   }) async {
+    await _ready;
     final now = DateTime.now();
     final existing = state.accountOf(platformId);
     final token = sha1
@@ -103,6 +107,7 @@ class ShelfController extends StateNotifier<ShelfState> {
   }
 
   Future<void> revoke(String platformId) async {
+    await _ready;
     final accounts =
         state.accounts.where((a) => a.platformId != platformId).toList();
     await _store.saveAccounts(userId, accounts);
@@ -110,12 +115,10 @@ class ShelfController extends StateNotifier<ShelfState> {
     state = ShelfState(books: state.books, accounts: accounts, loading: false);
   }
 
-  /// 从市场加入书架。未授权时抛 [ShelfAuthRequired]，由界面引导授权。
+  /// 从市场加入书架。市场只提供公开榜单信息，不再需要平台授权。
   Future<ShelfBook> addFromMarket(
       MarketBook book, MarketPlatform platform) async {
-    if (!state.authorized(platform.id)) {
-      throw ShelfAuthRequired(platform.id, platform.name);
-    }
+    await _ready;
     final existing = state.books.where(
       (b) => b.title == book.title && b.platformId == platform.id,
     );
@@ -137,6 +140,7 @@ class ShelfController extends StateNotifier<ShelfState> {
     String platformName = '本地导入',
     String? title,
   }) async {
+    await _ready;
     final resolvedTitle =
         (title ?? '').trim().isEmpty ? source.sourceName : title!.trim();
     final plain = source.text.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -180,6 +184,7 @@ class ShelfController extends StateNotifier<ShelfState> {
   }
 
   Future<void> remove(ShelfBook book) async {
+    await _ready;
     await _store.deleteText(book);
     // 书签与阅读进度跟着书一起清掉，避免下次导入同名书串进度。
     await ShelfReaderStore().clear(userId, book.id);
@@ -196,6 +201,20 @@ class ShelfController extends StateNotifier<ShelfState> {
   }
 
   Future<String?> readText(ShelfBook book) => _store.readText(book);
+
+  /// 重命名书架里的书。导入书只改显示名，正文文件与书签进度都不动。
+  Future<ShelfBook?> rename(ShelfBook book, String newTitle) async {
+    await _ready;
+    final title = newTitle.trim();
+    if (title.isEmpty) return null;
+    final index = state.books.indexWhere((b) => b.id == book.id);
+    if (index < 0) return null;
+    final updated = book.copyWith(title: title);
+    final books = [...state.books];
+    books[index] = updated;
+    await _persist(books);
+    return updated;
+  }
 
   Future<void> _persist(List<ShelfBook> books,
       {bool enqueue = true}) async {

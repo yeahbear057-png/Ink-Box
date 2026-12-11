@@ -10,6 +10,8 @@ import '../../domain/shelf/reader_text.dart';
 import '../../domain/shelf/shelf_bookmark.dart';
 import '../../domain/shelf/shelf_models.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/editor_prefs.dart' show EditorPaper;
+import '../../providers/reader_prefs.dart';
 import '../../providers/shelf_provider.dart';
 import '../../services/shelf_reader_store.dart';
 import '../deconstruct/deconstruction_screen.dart';
@@ -35,7 +37,6 @@ class ShelfReaderScreen extends ConsumerStatefulWidget {
 
 class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
   final ShelfReaderStore _store = ShelfReaderStore();
-  final ScrollController _contentScroll = ScrollController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final Uuid _uuid = const Uuid();
 
@@ -46,7 +47,16 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
   String _userId = 'anonymous';
   DeconstructToc? _toc;
   int _chapter = 0;
-  List<String> _segments = const [];
+
+  /// 当前章正文，按屏幕尺寸切成若干「页」左右翻。
+  String _chapterText = '';
+  int _pageIndex = 0;
+  int _pageCount = 0;
+  int _slideDirection = 1;
+
+  /// 进入上一章时希望停在最后一页。
+  bool _wantLastPage = false;
+
   List<ShelfBookmark> _bookmarks = const [];
 
   @override
@@ -57,7 +67,6 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
 
   @override
   void dispose() {
-    _contentScroll.dispose();
     super.dispose();
   }
 
@@ -95,7 +104,9 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
         _toc = toc;
         _bookmarks = bookmarks;
         _chapter = index;
-        _segments = _segmentsOf(toc, index, text);
+        _chapterText = _chapterTextOf(toc, index, text);
+        _pageIndex = 0;
+        _wantLastPage = false;
       });
     } catch (e) {
       if (!mounted) return;
@@ -118,25 +129,61 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
     }
   }
 
-  List<String> _segmentsOf(DeconstructToc toc, int index, String text) {
-    if (toc.chapters.isEmpty) return splitForReading(text);
+  String _chapterTextOf(DeconstructToc toc, int index, String text) {
+    if (toc.chapters.isEmpty) return text;
     final chapter = toc.chapters[index];
-    return splitForReading(text.substring(chapter.start, chapter.end));
+    return text.substring(chapter.start, chapter.end);
   }
 
-  void _goToChapter(int index) {
+  void _goToChapter(int index, {bool toLastPage = false}) {
     final toc = _toc;
     final text = _text;
     if (toc == null || text == null || toc.chapters.isEmpty) return;
     final target = index.clamp(0, toc.chapters.length - 1);
-    if (target == _chapter && _segments.isNotEmpty) return;
+    if (target == _chapter) return;
 
     setState(() {
       _chapter = target;
-      _segments = _segmentsOf(toc, target, text);
+      _chapterText = _chapterTextOf(toc, target, text);
+      _pageIndex = 0;
+      _wantLastPage = toLastPage;
+      _slideDirection = 1;
     });
-    if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
     _store.saveProgress(_userId, widget.book.id, target);
+  }
+
+  /// 翻一页；到本章末尾自动进入下一章的第一页。
+  void _nextPage(int pageCount) {
+    if (_pageIndex + 1 < pageCount) {
+      setState(() {
+        _slideDirection = 1;
+        _pageIndex++;
+      });
+      return;
+    }
+    final toc = _toc;
+    if (toc == null) return;
+    if (_chapter + 1 < toc.chapters.length) {
+      _goToChapter(_chapter + 1);
+    } else {
+      _snack('已经是最后一章了');
+    }
+  }
+
+  /// 往回翻一页；在本章第一页时退回上一章最后一页。
+  void _prevPage(int pageCount) {
+    if (_pageIndex > 0) {
+      setState(() {
+        _slideDirection = -1;
+        _pageIndex--;
+      });
+      return;
+    }
+    if (_chapter > 0) {
+      _goToChapter(_chapter - 1, toLastPage: true);
+    } else {
+      _snack('已经是第一章了');
+    }
   }
 
   ShelfBookmark? get _bookmarkOfChapter {
@@ -161,7 +208,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
         bookId: widget.book.id,
         chapterIndex: _chapter,
         chapterTitle: chapter.title,
-        excerpt: _excerptOf(_segments),
+        excerpt: _excerptOf(_chapterText),
         createdAt: DateTime.now().millisecondsSinceEpoch,
       ));
     }
@@ -179,9 +226,9 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
     _snack('已删除书签');
   }
 
-  static String _excerptOf(List<String> segments) {
-    for (final segment in segments) {
-      final line = segment.trim().split('\n').first.trim();
+  static String _excerptOf(String text) {
+    for (final rawLine in text.split('\n')) {
+      final line = rawLine.trim();
       if (line.isEmpty) continue;
       return line.length <= 42 ? line : '${line.substring(0, 42)}…';
     }
@@ -216,6 +263,14 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
     );
   }
 
+  Future<void> _openReaderSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _ReaderSettingsSheet(),
+    );
+  }
+
   Future<void> _deconstruct() async {
     final text = _text;
     if (text == null) return;
@@ -241,9 +296,12 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
         ? toc.chapters[_chapter].title
         : '';
 
+    final readerPrefs = ref.watch(readerPrefsProvider);
+    final paperBg = Color(readerPrefs.paper.background);
+
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: MoxiapTheme.paper,
+      backgroundColor: paperBg,
       drawer: wide
           ? null
           : Drawer(
@@ -266,7 +324,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
               ),
             ),
       appBar: AppBar(
-        backgroundColor: MoxiapTheme.paper,
+        backgroundColor: paperBg,
         surfaceTintColor: Colors.transparent,
         toolbarHeight: 64,
         titleSpacing: 0,
@@ -302,6 +360,11 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
                   ? null
                   : () => _scaffoldKey.currentState?.openDrawer(),
             ),
+          IconButton(
+            tooltip: '阅读设置',
+            icon: const Icon(Icons.tune, size: 19),
+            onPressed: _openReaderSettings,
+          ),
           IconButton(
             tooltip: _bookmarkOfChapter == null ? '加书签' : '移除本章书签',
             icon: Icon(
@@ -388,16 +451,105 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
       return const Center(child: CircularProgressIndicator(strokeWidth: 1.6));
     }
 
-    final content = _ContentPane(
-      segments: _segments,
-      controller: _contentScroll,
-      chapterTitle: toc.chapters.isEmpty ? '' : toc.chapters[_chapter].title,
-      index: _chapter,
-      total: toc.chapters.length,
-      onPrev: _chapter > 0 ? () => _goToChapter(_chapter - 1) : null,
-      onNext: _chapter + 1 < toc.chapters.length
-          ? () => _goToChapter(_chapter + 1)
-          : null,
+    final prefs = ref.watch(readerPrefsProvider);
+    final bg = Color(prefs.paper.background);
+    final fg = Color(prefs.paper.foreground);
+
+    Widget paged(BoxConstraints constraints) {
+      final hPad = wide ? 48.0 : 28.0;
+      final usableW = constraints.maxWidth - hPad * 2;
+      final usableH = constraints.maxHeight - 104;
+      final charsPerLine =
+          (usableW / (prefs.fontSize * 1.02)).floor().clamp(8, 240);
+      final lines =
+          (usableH / (prefs.fontSize * prefs.lineHeight)).floor().clamp(3, 240);
+      final charsPerPage =
+          (charsPerLine * lines * 0.92).floor().clamp(120, 100000);
+      final pages = _paginate(_chapterText, charsPerPage);
+      _pageCount = pages.length;
+
+      if (pages.isEmpty) {
+        return Center(
+          child: Text(
+            '这一章没有正文。',
+            style: TextStyle(fontSize: 13, color: fg.withValues(alpha: .6)),
+          ),
+        );
+      }
+      if (_wantLastPage) {
+        _pageIndex = pages.length - 1;
+        _wantLastPage = false;
+      }
+      final index = _pageIndex.clamp(0, pages.length - 1);
+      _pageIndex = index;
+
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) {
+          final x = details.localPosition.dx;
+          final w = constraints.maxWidth;
+          if (x < w * 0.3) {
+            _prevPage(pages.length);
+          } else if (x > w * 0.7) {
+            _nextPage(pages.length);
+          }
+        },
+        onHorizontalDragEnd: (details) {
+          final v = details.primaryVelocity ?? 0;
+          if (v < -120) {
+            _nextPage(pages.length);
+          } else if (v > 120) {
+            _prevPage(pages.length);
+          }
+        },
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) {
+            final offset = Tween<Offset>(
+              begin: Offset(_slideDirection >= 0 ? 0.18 : -0.18, 0),
+              end: Offset.zero,
+            ).animate(animation);
+            return ClipRect(
+              child: SlideTransition(
+                position: offset,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+            );
+          },
+          child: KeyedSubtree(
+            key: ValueKey('$_chapter-$index-${pages.length}'),
+            child: _ReaderPage(
+              text: pages[index],
+              chapterTitle: toc.chapters.isEmpty
+                  ? widget.book.title
+                  : toc.chapters[_chapter].title,
+              chapterIndex: _chapter,
+              totalChapters: toc.chapters.length,
+              page: index + 1,
+              pages: pages.length,
+              fontSize: prefs.fontSize,
+              lineHeight: prefs.lineHeight,
+              maxLines: lines,
+              hPad: hPad,
+              background: bg,
+              foreground: fg,
+              onPrevChapter: _chapter > 0
+                  ? () => _goToChapter(_chapter - 1, toLastPage: true)
+                  : null,
+              onNextChapter: _chapter + 1 < toc.chapters.length
+                  ? () => _goToChapter(_chapter + 1)
+                  : null,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final content = ColoredBox(
+      color: bg,
+      child: LayoutBuilder(builder: (_, constraints) => paged(constraints)),
     );
 
     if (!wide) return content;
@@ -412,7 +564,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
             chapters: toc.chapters,
             current: _chapter,
             bookmarks: _bookmarks,
-            onSelect: _goToChapter,
+            onSelect: (index) => _goToChapter(index),
           ),
         ),
         const VerticalDivider(
@@ -527,91 +679,269 @@ class _TocPanel extends StatelessWidget {
 }
 
 // ------------------------------------------------------------------ 正文
-class _ContentPane extends StatelessWidget {
-  const _ContentPane({
-    required this.segments,
-    required this.controller,
+List<String> _paginate(String text, int maxChars) {
+  if (text.trim().isEmpty) return const [];
+  return splitForReading(text, maxChars: maxChars);
+}
+
+// ------------------------------------------------------------------ 正文分页
+class _ReaderPage extends StatelessWidget {
+  const _ReaderPage({
+    required this.text,
     required this.chapterTitle,
-    required this.index,
-    required this.total,
-    required this.onPrev,
-    required this.onNext,
+    required this.chapterIndex,
+    required this.totalChapters,
+    required this.page,
+    required this.pages,
+    required this.fontSize,
+    required this.lineHeight,
+    required this.maxLines,
+    required this.hPad,
+    required this.background,
+    required this.foreground,
+    required this.onPrevChapter,
+    required this.onNextChapter,
   });
 
-  final List<String> segments;
-  final ScrollController controller;
+  final String text;
   final String chapterTitle;
-  final int index;
-  final int total;
-  final VoidCallback? onPrev;
-  final VoidCallback? onNext;
+  final int chapterIndex;
+  final int totalChapters;
+  final int page;
+  final int pages;
+  final double fontSize;
+  final double lineHeight;
+  final int maxLines;
+  final double hPad;
+  final Color background;
+  final Color foreground;
+  final VoidCallback? onPrevChapter;
+  final VoidCallback? onNextChapter;
+
+  bool get _isLastPage => page >= pages;
 
   @override
   Widget build(BuildContext context) {
-    if (segments.isEmpty) {
-      return Center(
-        child: Text(
-          '这一章没有正文。',
-          style: MoxiapTheme.caption(size: 12, spacing: .4),
-        ),
-      );
-    }
-
-    return SelectionArea(
-      child: ListView.builder(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(28, 22, 28, 40),
-        itemCount: segments.length + 1,
-        itemBuilder: (context, i) {
-          if (i == segments.length) {
-            return Column(
-              children: [
-                const SizedBox(height: 26),
-                const Divider(color: MoxiapTheme.paperLine),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: onPrev,
-                        icon: const Icon(Icons.chevron_left, size: 18),
-                        label: const Text('上一章'),
+    final isLastChapter = chapterIndex + 1 >= totalChapters;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  chapterTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    letterSpacing: .6,
+                    color: foreground.withValues(alpha: .55),
+                  ),
+                ),
+              ),
+              Text(
+                '$page / $pages',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: foreground.withValues(alpha: .45),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ClipRect(
+                    child: Text(
+                      text,
+                      maxLines: maxLines,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        height: lineHeight,
+                        letterSpacing: .2,
+                        color: foreground,
                       ),
                     ),
-                    Text(
-                      '${index + 1} / $total',
-                      style: MoxiapTheme.caption(size: 11, spacing: .2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: onPrevChapter,
+                  child: const Text('上一章'),
+                ),
+              ),
+              Text(
+                _isLastPage
+                    ? (isLastChapter ? '已读完最后一章' : '本章完，继续左滑')
+                    : '左右滑动或点两侧翻页',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: foreground.withValues(alpha: .45),
+                ),
+              ),
+              Expanded(
+                child: TextButton(
+                  onPressed: onNextChapter,
+                  child: const Text('下一章'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ 阅读设置
+class _ReaderSettingsSheet extends ConsumerWidget {
+  const _ReaderSettingsSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(readerPrefsProvider);
+    final controller = ref.read(readerPrefsProvider.notifier);
+    final bg = Color(prefs.paper.background);
+    final fg = Color(prefs.paper.foreground);
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 18,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text('阅读设置',
+                      style: MoxiapTheme.serif(size: 17, letterSpacing: 2)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => controller.update(const ReaderPrefs()),
+                    child: const Text('恢复默认'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: bg,
+                  border: Border.all(color: MoxiapTheme.paperLine),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Text(
+                  '夜色像一层薄墨，慢慢浸过窗纸。\n他翻过一页，故事继续。',
+                  style: TextStyle(
+                    fontSize: prefs.fontSize,
+                    height: prefs.lineHeight,
+                    color: fg,
+                    letterSpacing: .2,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Text(
+                    '字号',
+                    style: MoxiapTheme.caption(
+                      size: 11.5,
+                      spacing: .6,
+                      color: MoxiapTheme.inkFaint,
                     ),
-                    Expanded(
-                      child: TextButton(
-                        onPressed: onNext,
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                  ),
+                  const Spacer(),
+                  Text('${prefs.fontSize.toStringAsFixed(0)}',
+                      style: const TextStyle(fontSize: 12)),
+                ],
+              ),
+              Slider(
+                value: prefs.fontSize,
+                min: ReaderPrefs.minFontSize,
+                max: ReaderPrefs.maxFontSize,
+                divisions: 15,
+                label: prefs.fontSize.toStringAsFixed(0),
+                onChanged: (v) =>
+                    controller.update(prefs.copyWith(fontSize: v)),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '背景',
+                style: MoxiapTheme.caption(
+                  size: 11.5,
+                  spacing: .6,
+                  color: MoxiapTheme.inkFaint,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final paper in EditorPaper.values)
+                    InkWell(
+                      onTap: () =>
+                          controller.update(prefs.copyWith(paper: paper)),
+                      borderRadius: BorderRadius.circular(3),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Color(paper.background),
+                          border: Border.all(
+                            color: prefs.paper == paper
+                                ? MoxiapTheme.cinnabar
+                                : MoxiapTheme.paperLine,
+                            width: prefs.paper == paper ? 1.4 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('下一章'),
-                            Icon(Icons.chevron_right, size: 18),
+                            if (prefs.paper == paper) ...[
+                              Icon(Icons.check,
+                                  size: 13, color: Color(paper.foreground)),
+                              const SizedBox(width: 4),
+                            ],
+                            Text(
+                              paper.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(paper.foreground),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            );
-          }
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-              segments[i],
-              style: const TextStyle(
-                fontSize: 15,
-                height: 2.0,
-                letterSpacing: .2,
-                color: MoxiapTheme.inkSoft,
+                ],
               ),
-            ),
-          );
-        },
+              const SizedBox(height: 10),
+            ],
+          ),
+        ),
       ),
     );
   }

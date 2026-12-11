@@ -5,13 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../data/models/deconstruction_source.dart';
-import '../../domain/market/market_models.dart';
 import '../../domain/shelf/shelf_models.dart';
 import '../../providers/shelf_provider.dart';
 import '../../services/text_extract.dart';
 import '../common/page_header.dart';
 import '../deconstruct/deconstruction_screen.dart';
-import 'shelf_auth_dialog.dart';
 import 'shelf_reader_screen.dart';
 
 /// 书架：把各大平台看到的书与本地导入的书收在一处，标记来源、随时开读或拆解。
@@ -84,68 +82,6 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
     }
   }
 
-  Future<void> _managePlatform(MarketPlatform platform) async {
-    final state = ref.read(shelfProvider);
-    final account = state.accountOf(platform.id);
-    if (account != null) {
-      final action = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('${platform.name} · 已授权'),
-          content: Text(
-            '账号：${account.maskedAccount}\n'
-            '授权时间：${_dateText(account.authorizedAt)}\n\n'
-            '书架里来自${platform.name}的书会保留来源标记。'
-            '墨匣不保存你的密码；如需更换账号可重新授权。',
-            style: const TextStyle(fontSize: 13, height: 1.7),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 'revoke'),
-              child: const Text('解除授权'),
-            ),
-            TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'reauth'),
-              child: const Text('换账号'),
-            ),
-          ],
-        ),
-      );
-      if (action == 'revoke') {
-        await ref.read(shelfProvider.notifier).revoke(platform.id);
-        if (!mounted) return;
-        _snack('已解除${platform.name}授权，书架里的书记录仍然保留。');
-      } else if (action == 'reauth') {
-        if (!mounted) return;
-        final name = await showShelfAuthDialog(
-          context,
-          platformName: platform.name,
-          initialAccount: account.account,
-        );
-        if (name == null || name.trim().isEmpty) return;
-        await ref.read(shelfProvider.notifier).authorize(
-              platformId: platform.id,
-              platformName: platform.name,
-              account: name,
-            );
-        if (mounted) _snack('已更新${platform.name}的授权账号');
-      }
-      return;
-    }
-
-    final name =
-        await showShelfAuthDialog(context, platformName: platform.name);
-    if (name == null || name.trim().isEmpty) return;
-    await ref.read(shelfProvider.notifier).authorize(
-          platformId: platform.id,
-          platformName: platform.name,
-          account: name,
-        );
-    if (mounted) _snack('已授权${platform.name}，市场里可以一键加入书架了。');
-  }
-
   Future<void> _openBook(ShelfBook book) async {
     if (book.fromMarket) {
       await _openUrl(book.url);
@@ -199,6 +135,43 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
     if (ok != true) return;
     await ref.read(shelfProvider.notifier).remove(book);
     if (mounted) _snack('已移出书架：${book.title}');
+  }
+
+  /// 一键改名：只改书架上显示的书名，正文、书签与阅读进度都不受影响。
+  Future<void> _rename(ShelfBook book) async {
+    final controller = TextEditingController(text: book.title);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('修改书名'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '书名',
+            hintText: '例如：斗破苍穹（精校版）',
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || !mounted) return;
+    final updated = await ref.read(shelfProvider.notifier).rename(book, name);
+    if (!mounted) return;
+    if (updated == null) {
+      _snack('书名不能为空');
+      return;
+    }
+    _snack('已改名为《${updated.title}》');
   }
 
   Future<void> _deconstruct(ShelfBook book) async {
@@ -280,18 +253,7 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                                   size: 17),
                           label: Text(_importing ? '导入中' : '导入书'),
                         ),
-                        FilledButton.icon(
-                          onPressed: () => _showPlatformSheet(),
-                          icon: const Icon(Icons.verified_user_outlined,
-                              size: 17),
-                          label: const Text('平台授权'),
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: 18),
-                    _AccountStrip(
-                      accounts: state.accounts,
-                      onManage: _managePlatform,
                     ),
                     const SizedBox(height: 18),
                     SingleChildScrollView(
@@ -333,13 +295,14 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                       _EmptyShelf(
                         filter: _filter,
                         onImport: _importBook,
-                        onAuthorize: _showPlatformSheet,
                       )
                     else
                       for (final book in visible)
                         _ShelfRow(
                           book: book,
                           onOpen: () => _openBook(book),
+                          onRename:
+                              book.fromMarket ? null : () => _rename(book),
                           onDeconstruct:
                               book.fromMarket ? null : () => _deconstruct(book),
                           onRemove: () => _remove(book),
@@ -347,8 +310,8 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                     const SizedBox(height: 18),
                     Text(
                       '书架是读者视角的收藏，和「作品」分开：作品里是你自己写的书。'
-                      '平台收藏需要先授权平台账号，授权只在本机记录，不会保存密码；'
-                      '正文与阅读记录都留在本机。',
+                      '平台收藏只记录书名与来源，不搬运平台正文；'
+                      '导入的书与阅读记录都留在本机，并随账号云同步。',
                       style: MoxiapTheme.caption(
                         size: 11,
                         spacing: .4,
@@ -364,209 +327,14 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
       ),
     );
   }
-
-  Future<void> _showPlatformSheet() async {
-    await showDialog(
-      context: context,
-      builder: (_) => _PlatformSheet(onSelect: _managePlatform),
-    );
-  }
 }
 
-// ------------------------------------------------------------------ 平台授权
-ShelfAccount? _accountFor(List<ShelfAccount> accounts, String platformId) {
-  for (final account in accounts) {
-    if (account.platformId == platformId) return account;
-  }
-  return null;
-}
-
-class _AccountStrip extends StatelessWidget {
-  const _AccountStrip({required this.accounts, required this.onManage});
-
-  final List<ShelfAccount> accounts;
-  final ValueChanged<MarketPlatform> onManage;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: MoxiapTheme.paperCard,
-        border: Border.all(color: MoxiapTheme.paperLine),
-        borderRadius: BorderRadius.circular(3),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.verified_user_outlined,
-                  size: 15, color: MoxiapTheme.inkMuted),
-              const SizedBox(width: 6),
-              Text(
-                '平台账号',
-                style: MoxiapTheme.caption(
-                  size: 11.5,
-                  spacing: 1,
-                  color: MoxiapTheme.inkMuted,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                accounts.isEmpty ? '尚未授权' : '已授权 ${accounts.length} 个平台',
-                style: MoxiapTheme.caption(
-                  size: 11,
-                  spacing: .2,
-                  color: MoxiapTheme.inkFaint,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final platform in MarketCatalog.platforms)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: _AuthChip(
-                      platform: platform,
-                      account: _accountFor(accounts, platform.id),
-                      onTap: () => onManage(platform),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AuthChip extends StatelessWidget {
-  const _AuthChip(
-      {required this.platform, required this.account, required this.onTap});
-
-  final MarketPlatform platform;
-  final ShelfAccount? account;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final authorized = account != null;
-    return Material(
-      color: authorized
-          ? MoxiapTheme.cinnabarTint.withValues(alpha: .5)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(3),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(3),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color:
-                  authorized ? const Color(0xFFD3BE9C) : MoxiapTheme.paperLine,
-            ),
-            borderRadius: BorderRadius.circular(3),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                authorized ? Icons.check_circle : Icons.add_circle_outline,
-                size: 13,
-                color: authorized ? MoxiapTheme.cinnabar : MoxiapTheme.inkFaint,
-              ),
-              const SizedBox(width: 5),
-              Text(
-                platform.name,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  letterSpacing: .3,
-                  color: authorized ? MoxiapTheme.ink : MoxiapTheme.inkMuted,
-                ),
-              ),
-              if (authorized) ...[
-                const SizedBox(width: 5),
-                Text(
-                  account!.maskedAccount,
-                  style: MoxiapTheme.caption(
-                      size: 10, spacing: 0, color: MoxiapTheme.inkFaint),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PlatformSheet extends StatelessWidget {
-  const _PlatformSheet({required this.onSelect});
-
-  final ValueChanged<MarketPlatform> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('平台授权'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '选择要关联的平台。授权后可把该平台的书一键加入书架；'
-                '墨匣不保存密码，只在本机记录授权状态。',
-                style: TextStyle(fontSize: 12.5, height: 1.7),
-              ),
-              const SizedBox(height: 12),
-              for (final platform in MarketCatalog.platforms)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    Icons.menu_book_outlined,
-                    size: 18,
-                    color: Color(platform.accent),
-                  ),
-                  title: Text(platform.name,
-                      style: const TextStyle(fontSize: 13.5)),
-                  subtitle: Text(
-                    platform.tagline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  trailing: const Icon(Icons.chevron_right, size: 16),
-                  onTap: () {
-                    Navigator.pop(context);
-                    onSelect(platform);
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context), child: const Text('关闭')),
-      ],
-    );
-  }
-}
-
-// ------------------------------------------------------------------ 过滤与列表
 class _FilterChip extends StatelessWidget {
-  const _FilterChip(
-      {required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -574,11 +342,33 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      visualDensity: VisualDensity.compact,
-      onSelected: (_) => onTap(),
+    return Material(
+      color: selected
+          ? MoxiapTheme.cinnabarTint.withValues(alpha: .6)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(3),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(3),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: selected ? const Color(0xFFD3BE9C) : MoxiapTheme.paperLine,
+            ),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              letterSpacing: .3,
+              color:
+                  selected ? MoxiapTheme.cinnabarDeep : MoxiapTheme.inkMuted,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -587,12 +377,14 @@ class _ShelfRow extends StatelessWidget {
   const _ShelfRow({
     required this.book,
     required this.onOpen,
+    required this.onRename,
     required this.onDeconstruct,
     required this.onRemove,
   });
 
   final ShelfBook book;
   final VoidCallback onOpen;
+  final VoidCallback? onRename;
   final VoidCallback? onDeconstruct;
   final VoidCallback onRemove;
 
@@ -728,6 +520,17 @@ class _ShelfRow extends StatelessWidget {
                       ),
                       splashRadius: 16,
                     ),
+                  if (onRename != null)
+                    IconButton(
+                      onPressed: onRename,
+                      tooltip: '修改书名',
+                      icon: const Icon(
+                        Icons.drive_file_rename_outline,
+                        size: 16,
+                        color: MoxiapTheme.inkMuted,
+                      ),
+                      splashRadius: 16,
+                    ),
                   IconButton(
                     onPressed: onRemove,
                     tooltip: '移出书架',
@@ -777,12 +580,10 @@ class _EmptyShelf extends StatelessWidget {
   const _EmptyShelf({
     required this.filter,
     required this.onImport,
-    required this.onAuthorize,
   });
 
   final _ShelfFilter filter;
   final VoidCallback onImport;
-  final VoidCallback onAuthorize;
 
   @override
   Widget build(BuildContext context) {
@@ -793,7 +594,7 @@ class _EmptyShelf extends StatelessWidget {
     };
     final hint = switch (filter) {
       _ShelfFilter.all => '去市场挑一本，或把本机的 txt / epub 导进来',
-      _ShelfFilter.market => '在「市场」里点书签图标即可加入，加入前需要授权平台账号',
+      _ShelfFilter.market => '在「市场」里点书签图标即可加入书架',
       _ShelfFilter.local => '支持 TXT / Markdown / DOCX / EPUB，导入后可直接拆解',
     };
 
@@ -819,13 +620,7 @@ class _EmptyShelf extends StatelessWidget {
             style: MoxiapTheme.caption(size: 11.5, spacing: .3),
           ),
           const SizedBox(height: 20),
-          Wrap(
-            spacing: 10,
-            children: [
-              OutlinedButton(onPressed: onImport, child: const Text('导入书')),
-              FilledButton(onPressed: onAuthorize, child: const Text('授权平台')),
-            ],
-          ),
+          OutlinedButton(onPressed: onImport, child: const Text('导入书')),
         ],
       ),
     );
