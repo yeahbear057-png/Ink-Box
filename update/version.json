@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0.0.3",
-  "notes": "1.5.0.0.3 — 阅读界面净化：隐藏底部「上一章/下一章」操作栏，顶部标题栏压缩到最小，正文区域更大；翻页改为带透视与阴影的翻书效果；新增段落间距可调，并记住背景与字号。",
+  "version": "1.5.0.0.4",
+  "notes": "1.5.0.0.4 — 修复阅读器翻页丢字：改为按真实排版测量分页，超长段落自动切分到下一页；翻页改为单次 3D 翻书动画，不再出现重影；桌面端目录默认收起、可一键唤出；点正文中间显示或隐藏工具栏，新增自动阅读与翻页间隔设置；书架移除副标题与筛选条，导入按钮右对齐。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.3/Moxiap-1.5.0.0.3-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.3/Moxiap-1.5.0.0.3-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.4/Moxiap-1.5.0.0.4-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.4/Moxiap-1.5.0.0.4-Setup-win-x64.exe"
   }
 }

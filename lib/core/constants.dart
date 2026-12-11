@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.5.0.0.3';
-  static const int buildNumber = 22;
+  static const String appVersion = '1.5.0.0.4';
+  static const int buildNumber = 23;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 5;
 
@@ -41,6 +41,7 @@ class AppConstants {
   static const String prefReaderPaper = 'reader_paper';
   static const String prefReaderFontSize = 'reader_font_size';
   static const String prefReaderParagraphSpacing = 'reader_paragraph_spacing';
+  static const String prefReaderAutoSeconds = 'reader_auto_seconds';
 
   /// 导航入口的默认顺序（id 与 AdaptiveShell 中的目录对应）。
   static const List<String> defaultNavOrder = [
@@ -54,6 +55,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.5.0.0.4 — 修复阅读器翻页丢字：改为按真实排版测量分页，超长段落自动切分到下一页；翻页改为单次 3D 翻书动画，不再出现重影；桌面端目录默认收起、可一键唤出；点正文中间显示或隐藏工具栏，新增自动阅读与翻页间隔设置；书架移除副标题与筛选条，导入按钮右对齐。',
     '1.5.0.0.3 — 阅读界面净化：隐藏底部「上一章/下一章」操作栏，顶部标题栏压缩到最小，正文区域更大；翻页改为带透视与阴影的翻书效果；新增段落间距可调，并记住背景与字号。',
     '1.5.0.0.2 — 作品改为工作台：打开作品先看到正文码字、大纲、卷纲、章纲、人物卡与设定，不再直接进入码字页；书架去掉平台授权，市场点书签直接加入；导入书支持一键改名；阅读器新增自定义背景与字号、左右翻页，读到本章最后一页继续翻会自动进入下一章。',
     '1.5.0.0.1 — 云同步改为全自动：服务地址内置，用户只需打开「云同步」开关；开启后自动绑定云端身份并在每次改动后自动同步，不再需要手动填地址或点按钮。',

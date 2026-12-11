@@ -13,11 +13,15 @@ class ReaderPrefs {
   /// 段落间距，以字号为单位（0 = 不额外留白，2 = 约两个字高）。
   final double paragraphSpacing;
 
+  /// 自动阅读翻页间隔（秒）。
+  final double autoSeconds;
+
   const ReaderPrefs({
     this.paper = EditorPaper.paper,
     this.fontSize = 16,
     this.lineHeight = 2.0,
     this.paragraphSpacing = 0.8,
+    this.autoSeconds = 6,
   });
 
   static const double minFontSize = 13;
@@ -32,12 +36,14 @@ class ReaderPrefs {
     double? fontSize,
     double? lineHeight,
     double? paragraphSpacing,
+    double? autoSeconds,
   }) =>
       ReaderPrefs(
         paper: paper ?? this.paper,
         fontSize: fontSize ?? this.fontSize,
         lineHeight: lineHeight ?? this.lineHeight,
         paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
+        autoSeconds: autoSeconds ?? this.autoSeconds,
       );
 }
 
@@ -61,6 +67,10 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
           (prefs.getDouble(AppConstants.prefReaderParagraphSpacing) ??
                   state.paragraphSpacing)
               .clamp(0.0, ReaderPrefs.maxParagraphSpacing),
+      autoSeconds:
+          (prefs.getDouble(AppConstants.prefReaderAutoSeconds) ??
+                  state.autoSeconds)
+              .clamp(2.0, 30.0),
     );
   }
 
@@ -71,6 +81,8 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
     await prefs.setDouble(AppConstants.prefReaderFontSize, value.fontSize);
     await prefs.setDouble(
         AppConstants.prefReaderParagraphSpacing, value.paragraphSpacing);
+    await prefs.setDouble(
+        AppConstants.prefReaderAutoSeconds, value.autoSeconds);
   }
 }
 

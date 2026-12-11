@@ -77,7 +77,7 @@ class PageHeader extends StatelessWidget {
       children: [
         Expanded(child: heading),
         const SizedBox(width: 24),
-        Flexible(child: row),
+        row,
       ],
     );
   }

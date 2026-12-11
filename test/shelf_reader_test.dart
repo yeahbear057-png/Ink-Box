@@ -112,7 +112,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('长夜行'), findsOneWidget);
-    expect(find.text('目录'), findsOneWidget);
+    // 桌面端目录默认收起，点底部「目录」唤出。
+    expect(find.textContaining('3 章'), findsNothing);
+    await tester.tap(find.text('目录'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('3 章'), findsOneWidget);
     // 默认从第一章开始，只渲染当前章。
     expect(find.textContaining('这是第1章的正文'), findsWidgets);
@@ -162,18 +165,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('长夜行'), findsOneWidget);
-    expect(find.byIcon(Icons.list_alt), findsOneWidget);
+    expect(find.byIcon(Icons.list_alt), findsWidgets);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byIcon(Icons.list_alt));
+    await tester.tap(find.byIcon(Icons.list_alt).first);
     await tester.pumpAndSettle();
-    expect(find.text('目录'), findsOneWidget);
+    expect(find.text('目录'), findsWidgets);
 
     // 抽屉里选章：切到第 2 章并关掉抽屉，而不是把整个页面 pop 掉。
     await tester.tap(find.text('第2章 夜行 2').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('这是第2章的正文'), findsWidgets);
-    expect(find.text('目录'), findsNothing);
     expect(find.text('长夜行'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -197,6 +199,62 @@ void main() {
     expect(restored.state.paper, EditorPaper.night);
     expect(restored.state.fontSize, 19);
     expect(restored.state.paragraphSpacing, closeTo(1.4, 0.01));
+  });
+
+
+  testWidgets('逐页翻完不丢字：超长段落会被切到下一页', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final longParagraph = '少年提剑出门，风雪扑面而来。' * 40;
+    final text = '第一章 雪夜\n$longParagraph\n第二段：他回头看了一眼。';
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+            book: _shelfBook(),
+            initialText: text,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    const chrome = {'目录', '自动阅读', '停止', '设置', '长夜行', '第一章 雪夜'};
+    bool isChrome(String s) =>
+        chrome.contains(s) || RegExp(r'^\d+ / \d+$').hasMatch(s);
+
+    String collectBody() {
+      final parts = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? '')
+          .where((s) => s.isNotEmpty && !isChrome(s))
+          .toList();
+      return parts.join();
+    }
+
+    final seen = StringBuffer()..write(collectBody());
+    final size = tester.getSize(find.byType(ShelfReaderScreen));
+    for (var i = 0; i < 30; i++) {
+      await tester.tapAt(Offset(size.width * 0.9, size.height * 0.45));
+      await tester.pumpAndSettle();
+      seen.write(collectBody());
+      if (find.textContaining('已经是最后一章').evaluate().isNotEmpty) break;
+    }
+
+    final normalized = seen.toString().replaceAll(RegExp(r'\s'), '');
+    final plain = longParagraph.replaceAll(RegExp(r'\s'), '');
+    // 每一段都必须出现过（翻页瞬间两页并存，纯拼接顺序不可靠，按段验证）。
+    final quarter = plain.length ~/ 4;
+    for (var i = 0; i < 4; i++) {
+      final seg = plain.substring(i * quarter, i == 3 ? plain.length : (i + 1) * quarter);
+      expect(normalized.contains(seg), isTrue, reason: '第 $i 段正文缺失');
+    }
+    expect(normalized.contains('第二段：他回头看了一眼。'), isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('窄屏分页阅读：可翻到下一页，底部不再有操作栏', (tester) async {

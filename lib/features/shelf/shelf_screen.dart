@@ -22,10 +22,7 @@ class ShelfScreen extends ConsumerStatefulWidget {
   ConsumerState<ShelfScreen> createState() => _ShelfScreenState();
 }
 
-enum _ShelfFilter { all, market, local }
-
 class _ShelfScreenState extends ConsumerState<ShelfScreen> {
-  _ShelfFilter _filter = _ShelfFilter.all;
   bool _importing = false;
 
   Future<void> _importBook() async {
@@ -215,11 +212,7 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(shelfProvider);
 
-    final visible = switch (_filter) {
-      _ShelfFilter.all => state.books,
-      _ShelfFilter.market => state.marketBooks,
-      _ShelfFilter.local => state.localBooks,
-    };
+    final visible = state.books;
 
     return Scaffold(
       backgroundColor: MoxiapTheme.paper,
@@ -238,7 +231,6 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                     PageHeader(
                       wide: wide,
                       title: '书架',
-                      subtitle: '各大平台收藏与本机导入，统一在这里读、拆、追更',
                       actions: [
                         OutlinedButton.icon(
                           onPressed: _importing ? null : _importBook,
@@ -256,30 +248,6 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final filter in _ShelfFilter.values)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: _FilterChip(
-                                label: switch (filter) {
-                                  _ShelfFilter.all =>
-                                    '全部 ${state.books.length}',
-                                  _ShelfFilter.market =>
-                                    '平台收藏 ${state.marketBooks.length}',
-                                  _ShelfFilter.local =>
-                                    '本机导入 ${state.localBooks.length}',
-                                },
-                                selected: _filter == filter,
-                                onTap: () => setState(() => _filter = filter),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
                     if (state.loading)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 70),
@@ -292,10 +260,7 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                         ),
                       )
                     else if (visible.isEmpty)
-                      _EmptyShelf(
-                        filter: _filter,
-                        onImport: _importBook,
-                      )
+                      _EmptyShelf(onImport: _importBook)
                     else
                       for (final book in visible)
                         _ShelfRow(
@@ -577,26 +542,14 @@ class _OriginBadge extends StatelessWidget {
 }
 
 class _EmptyShelf extends StatelessWidget {
-  const _EmptyShelf({
-    required this.filter,
-    required this.onImport,
-  });
+  const _EmptyShelf({required this.onImport});
 
-  final _ShelfFilter filter;
   final VoidCallback onImport;
 
   @override
   Widget build(BuildContext context) {
-    final text = switch (filter) {
-      _ShelfFilter.all => '书 架 还 空 着',
-      _ShelfFilter.market => '还 没 有 平 台 收 藏',
-      _ShelfFilter.local => '还 没 有 导 入 的 书',
-    };
-    final hint = switch (filter) {
-      _ShelfFilter.all => '去市场挑一本，或把本机的 txt / epub 导进来',
-      _ShelfFilter.market => '在「市场」里点书签图标即可加入书架',
-      _ShelfFilter.local => '支持 TXT / Markdown / DOCX / EPUB，导入后可直接拆解',
-    };
+    const text = '书 架 还 空 着';
+    const hint = '去市场挑一本，或把本机的 txt / epub 导进来';
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 44),
