@@ -10,24 +10,34 @@ class ReaderPrefs {
   final double fontSize;
   final double lineHeight;
 
+  /// 段落间距，以字号为单位（0 = 不额外留白，2 = 约两个字高）。
+  final double paragraphSpacing;
+
   const ReaderPrefs({
     this.paper = EditorPaper.paper,
     this.fontSize = 16,
     this.lineHeight = 2.0,
+    this.paragraphSpacing = 0.8,
   });
 
   static const double minFontSize = 13;
   static const double maxFontSize = 28;
+  static const double maxParagraphSpacing = 2.0;
+
+  /// 实际段落留白像素。
+  double get paragraphGap => paragraphSpacing * fontSize;
 
   ReaderPrefs copyWith({
     EditorPaper? paper,
     double? fontSize,
     double? lineHeight,
+    double? paragraphSpacing,
   }) =>
       ReaderPrefs(
         paper: paper ?? this.paper,
         fontSize: fontSize ?? this.fontSize,
         lineHeight: lineHeight ?? this.lineHeight,
+        paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
       );
 }
 
@@ -47,6 +57,10 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
       fontSize: (prefs.getDouble(AppConstants.prefReaderFontSize) ??
               state.fontSize)
           .clamp(ReaderPrefs.minFontSize, ReaderPrefs.maxFontSize),
+      paragraphSpacing:
+          (prefs.getDouble(AppConstants.prefReaderParagraphSpacing) ??
+                  state.paragraphSpacing)
+              .clamp(0.0, ReaderPrefs.maxParagraphSpacing),
     );
   }
 
@@ -55,6 +69,8 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(AppConstants.prefReaderPaper, value.paper.name);
     await prefs.setDouble(AppConstants.prefReaderFontSize, value.fontSize);
+    await prefs.setDouble(
+        AppConstants.prefReaderParagraphSpacing, value.paragraphSpacing);
   }
 }
 

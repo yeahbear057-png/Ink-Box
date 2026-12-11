@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0.0.2",
-  "notes": "1.5.0.0.2 — 作品改为工作台：打开作品先看到正文码字、大纲、卷纲、章纲、人物卡与设定；书架去掉平台授权，市场点书签直接加入；导入书支持一键改名；阅读器新增自定义背景与字号、左右翻页，读到本章最后一页继续翻会自动进入下一章。",
+  "version": "1.5.0.0.3",
+  "notes": "1.5.0.0.3 — 阅读界面净化：隐藏底部「上一章/下一章」操作栏，顶部标题栏压缩到最小，正文区域更大；翻页改为带透视与阴影的翻书效果；新增段落间距可调，并记住背景与字号。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.2/Moxiap-1.5.0.0.2-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.2/Moxiap-1.5.0.0.2-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.3/Moxiap-1.5.0.0.3-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.3/Moxiap-1.5.0.0.3-Setup-win-x64.exe"
   }
 }

@@ -292,9 +292,6 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final toc = _toc;
-    final chapterTitle = toc != null && toc.chapters.isNotEmpty
-        ? toc.chapters[_chapter].title
-        : '';
 
     final readerPrefs = ref.watch(readerPrefsProvider);
     final paperBg = Color(readerPrefs.paper.background);
@@ -326,30 +323,13 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
       appBar: AppBar(
         backgroundColor: paperBg,
         surfaceTintColor: Colors.transparent,
-        toolbarHeight: 64,
+        toolbarHeight: 46,
         titleSpacing: 0,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.book.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: MoxiapTheme.serif(size: 16, letterSpacing: 1.2),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              chapterTitle.isEmpty ? widget.book.platformName : chapterTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: MoxiapTheme.caption(
-                size: 11,
-                spacing: .2,
-                color: MoxiapTheme.inkMuted,
-              ),
-            ),
-          ],
+        title: Text(
+          widget.book.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: MoxiapTheme.serif(size: 14, letterSpacing: 1),
         ),
         actions: [
           if (!wide)
@@ -382,10 +362,30 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
             tooltip: '更多',
             icon: const Icon(Icons.more_horiz, size: 19),
             onSelected: (value) {
+              if (value == 'prev') {
+                if (_chapter > 0) _goToChapter(_chapter - 1, toLastPage: true);
+              }
+              if (value == 'next') {
+                final t = _toc;
+                if (t != null && _chapter + 1 < t.chapters.length) {
+                  _goToChapter(_chapter + 1);
+                }
+              }
               if (value == 'bookmarks') _openBookmarks();
               if (value == 'deconstruct') _deconstruct();
             },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'prev',
+                enabled: _chapter > 0,
+                child: const Text('上一章'),
+              ),
+              PopupMenuItem(
+                value: 'next',
+                enabled: _toc != null && _chapter + 1 < _toc!.chapters.length,
+                child: const Text('下一章'),
+              ),
+              const PopupMenuDivider(),
               PopupMenuItem(
                 value: 'bookmarks',
                 child: Text('书签（${_bookmarks.length}）'),
@@ -456,15 +456,17 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
     final fg = Color(prefs.paper.foreground);
 
     Widget paged(BoxConstraints constraints) {
-      final hPad = wide ? 48.0 : 28.0;
+      final hPad = wide ? 44.0 : 22.0;
       final usableW = constraints.maxWidth - hPad * 2;
-      final usableH = constraints.maxHeight - 104;
+      final usableH = constraints.maxHeight - 62;
       final charsPerLine =
           (usableW / (prefs.fontSize * 1.02)).floor().clamp(8, 240);
       final lines =
           (usableH / (prefs.fontSize * prefs.lineHeight)).floor().clamp(3, 240);
+      // 段落留白会吃掉一部分容量，按比例折减，避免文字被裁掉。
+      final spacingFactor = 1 - (prefs.paragraphSpacing * 0.06).clamp(0.0, 0.35);
       final charsPerPage =
-          (charsPerLine * lines * 0.92).floor().clamp(120, 100000);
+          (charsPerLine * lines * 0.9 * spacingFactor).floor().clamp(80, 100000);
       final pages = _paginate(_chapterText, charsPerPage);
       _pageCount = pages.length;
 
@@ -503,19 +505,60 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
           }
         },
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          switchInCurve: Curves.easeOut,
-          switchOutCurve: Curves.easeIn,
+          duration: const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) {
-            final offset = Tween<Offset>(
-              begin: Offset(_slideDirection >= 0 ? 0.18 : -0.18, 0),
-              end: Offset.zero,
-            ).animate(animation);
-            return ClipRect(
-              child: SlideTransition(
-                position: offset,
-                child: FadeTransition(opacity: animation, child: child),
-              ),
+            // 翻书效果：书页绕书脊方向的轴做 3D 旋转，带一点透视与阴影。
+            final isForward = _slideDirection >= 0;
+            return AnimatedBuilder(
+              animation: animation,
+              builder: (context, _) {
+                final t = Curves.easeOut.transform(animation.value);
+                final angle = (1 - t) * (isForward ? 1.15 : -1.15);
+                return ClipRect(
+                  child: Align(
+                    alignment: isForward
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Transform(
+                      alignment:
+                          isForward ? Alignment.centerLeft : Alignment.centerRight,
+                      transform: Matrix4.identity()
+                        ..setEntry(3, 2, 0.0014)
+                        ..rotateY(angle),
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          child,
+                          // 翻动时压一层很淡的阴影，模拟纸张的厚度。
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: isForward
+                                        ? Alignment.centerLeft
+                                        : Alignment.centerRight,
+                                    end: isForward
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    colors: [
+                                      Colors.black.withValues(
+                                          alpha: (1 - t) * 0.16),
+                                      Colors.transparent,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             );
           },
           child: KeyedSubtree(
@@ -531,16 +574,11 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen> {
               pages: pages.length,
               fontSize: prefs.fontSize,
               lineHeight: prefs.lineHeight,
+              paragraphGap: prefs.paragraphGap,
               maxLines: lines,
               hPad: hPad,
               background: bg,
               foreground: fg,
-              onPrevChapter: _chapter > 0
-                  ? () => _goToChapter(_chapter - 1, toLastPage: true)
-                  : null,
-              onNextChapter: _chapter + 1 < toc.chapters.length
-                  ? () => _goToChapter(_chapter + 1)
-                  : null,
             ),
           ),
         ),
@@ -695,12 +733,11 @@ class _ReaderPage extends StatelessWidget {
     required this.pages,
     required this.fontSize,
     required this.lineHeight,
+    required this.paragraphGap,
     required this.maxLines,
     required this.hPad,
     required this.background,
     required this.foreground,
-    required this.onPrevChapter,
-    required this.onNextChapter,
   });
 
   final String text;
@@ -711,20 +748,37 @@ class _ReaderPage extends StatelessWidget {
   final int pages;
   final double fontSize;
   final double lineHeight;
+  final double paragraphGap;
   final int maxLines;
   final double hPad;
   final Color background;
   final Color foreground;
-  final VoidCallback? onPrevChapter;
-  final VoidCallback? onNextChapter;
 
-  bool get _isLastPage => page >= pages;
+  /// 按段落排版：段与段之间插入可配置的留白，行距仍由 lineHeight 控制。
+  TextSpan _spans() {
+    final lines = text.split('\n');
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < lines.length; i++) {
+      if (i > 0) {
+        // 始终保留换行，避免间距设为 0 时段落粘连；
+        // 间距作为「额外留白」叠加在换行之上。
+        spans.add(const TextSpan(text: '\n'));
+        if (paragraphGap > 0) {
+          spans.add(WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: SizedBox(height: paragraphGap, width: 0),
+          ));
+        }
+      }
+      spans.add(TextSpan(text: lines[i]));
+    }
+    return TextSpan(children: spans);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isLastChapter = chapterIndex + 1 >= totalChapters;
     return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 10),
+      padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -736,9 +790,9 @@ class _ReaderPage extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     letterSpacing: .6,
-                    color: foreground.withValues(alpha: .55),
+                    color: foreground.withValues(alpha: .5),
                   ),
                 ),
               ),
@@ -746,60 +800,29 @@ class _ReaderPage extends StatelessWidget {
                 '$page / $pages',
                 style: TextStyle(
                   fontSize: 11,
-                  color: foreground.withValues(alpha: .45),
+                  color: foreground.withValues(alpha: .4),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: ClipRect(
-                    child: Text(
-                      text,
-                      maxLines: maxLines,
-                      overflow: TextOverflow.clip,
-                      style: TextStyle(
-                        fontSize: fontSize,
-                        height: lineHeight,
-                        letterSpacing: .2,
-                        color: foreground,
-                      ),
-                    ),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ClipRect(
+                child: Text.rich(
+                  _spans(),
+                  maxLines: maxLines,
+                  overflow: TextOverflow.clip,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    height: lineHeight,
+                    letterSpacing: .2,
+                    color: foreground,
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: onPrevChapter,
-                  child: const Text('上一章'),
-                ),
-              ),
-              Text(
-                _isLastPage
-                    ? (isLastChapter ? '已读完最后一章' : '本章完，继续左滑')
-                    : '左右滑动或点两侧翻页',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: foreground.withValues(alpha: .45),
-                ),
-              ),
-              Expanded(
-                child: TextButton(
-                  onPressed: onNextChapter,
-                  child: const Text('下一章'),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -884,6 +907,30 @@ class _ReaderSettingsSheet extends ConsumerWidget {
                 label: prefs.fontSize.toStringAsFixed(0),
                 onChanged: (v) =>
                     controller.update(prefs.copyWith(fontSize: v)),
+              ),
+              Row(
+                children: [
+                  Text(
+                    '段落间距',
+                    style: MoxiapTheme.caption(
+                      size: 11.5,
+                      spacing: .6,
+                      color: MoxiapTheme.inkFaint,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text('${prefs.paragraphGap.toStringAsFixed(0)} px',
+                      style: const TextStyle(fontSize: 12)),
+                ],
+              ),
+              Slider(
+                value: prefs.paragraphSpacing,
+                min: 0,
+                max: ReaderPrefs.maxParagraphSpacing,
+                divisions: 20,
+                label: prefs.paragraphGap.toStringAsFixed(0),
+                onChanged: (v) =>
+                    controller.update(prefs.copyWith(paragraphSpacing: v)),
               ),
               const SizedBox(height: 6),
               Text(

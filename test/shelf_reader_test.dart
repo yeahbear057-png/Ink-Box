@@ -9,6 +9,8 @@ import 'package:moxiap/domain/shelf/shelf_models.dart';
 import 'package:moxiap/data/models/app_user.dart';
 import 'package:moxiap/features/shelf/shelf_reader_screen.dart';
 import 'package:moxiap/providers/app_providers.dart';
+import 'package:moxiap/providers/editor_prefs.dart' show EditorPaper;
+import 'package:moxiap/providers/reader_prefs.dart';
 import 'package:moxiap/services/shelf_reader_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -173,6 +175,62 @@ void main() {
     expect(find.textContaining('这是第2章的正文'), findsWidgets);
     expect(find.text('目录'), findsNothing);
     expect(find.text('长夜行'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('阅读偏好可持久化：背景、字号与段落间距', () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = ReaderPrefsNotifier();
+    await notifier.update(
+      const ReaderPrefs().copyWith(
+        paper: EditorPaper.night,
+        fontSize: 19,
+        paragraphSpacing: 1.4,
+      ),
+    );
+    expect(notifier.state.paper, EditorPaper.night);
+    expect(notifier.state.fontSize, 19);
+    expect(notifier.state.paragraphGap, closeTo(19 * 1.4, 0.01));
+
+    final restored = ReaderPrefsNotifier();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(restored.state.paper, EditorPaper.night);
+    expect(restored.state.fontSize, 19);
+    expect(restored.state.paragraphSpacing, closeTo(1.4, 0.01));
+  });
+
+  testWidgets('窄屏分页阅读：可翻到下一页，底部不再有操作栏', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(), initialText: _book(chapters: 2, charsPerChapter: 2400)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 底部按钮已隐藏，只保留页内页码。
+    expect(find.text('上一章'), findsNothing);
+    expect(find.text('下一章'), findsNothing);
+    expect(find.textContaining('左右滑动或点两侧翻页'), findsNothing);
+    expect(find.textContaining('1 / '), findsOneWidget);
+
+    // 点右侧 30% 区域翻到第 2 页。
+    final size = tester.getSize(find.byType(ShelfReaderScreen));
+    await tester.tapAt(Offset(size.width * 0.9, size.height * 0.5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 / '), findsOneWidget);
+
+    // 往回点左侧回到第 1 页。
+    await tester.tapAt(Offset(size.width * 0.08, size.height * 0.5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 / '), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
