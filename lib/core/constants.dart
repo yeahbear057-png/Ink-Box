@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.5.0.0.9';
-  static const int buildNumber = 28;
+  static const String appVersion = '1.5.0.1.0';
+  static const int buildNumber = 29;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 5;
 
@@ -57,6 +57,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.5.0.1.0 — 大纲模块整体重构：大纲、卷纲、章纲、设定合并为一个工作台，左栏切换、中栏条目、右栏编辑，带返回按钮；支持新增/删除/保存、AI 生成与 Markdown 导出；版本记录页的版本号固定单行显示，不再折行。',
     '1.5.0.0.9 — 自动阅读重做为滚屏阅读：文字一行一行连续上移（不再整页翻），速度按「行/秒」在设置里调节；点屏幕或「停止」即可暂停，章节读完自动接下一章。',
     '1.5.0.0.8 — 自动阅读改为「从下往上缓缓移动」：整页缓慢上移、下一页从底部升起，节奏更放松；手动翻页或拖动会立即停止自动阅读。',
     '1.5.0.0.7 — 修复自动阅读点了没反应：现在点击立即翻一页并有「已开启，每 N 秒翻一页」提示，底栏改用 Material 容器改善点击反馈；读到最后一页会自动停止并提示，点「停止」立即暂停。',

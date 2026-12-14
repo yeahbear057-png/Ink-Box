@@ -6,8 +6,7 @@ import '../../core/theme.dart';
 import '../../data/models/book.dart';
 import '../../providers/app_providers.dart';
 import '../editor/editor_screen.dart';
-import '../generator/generator_screen.dart';
-import '../outline/outline_screen.dart';
+import '../outline/outline_workspace_screen.dart';
 import 'character_cards_screen.dart';
 
 /// 作品工作台：打开一部作品后，先看到写作、大纲、卷纲、章纲、人物卡与设定，
@@ -36,33 +35,10 @@ class WorkScreen extends ConsumerWidget {
       ),
       _WorkEntry(
         title: '大纲',
-        subtitle: '整本书的主线与阶段目标',
+        subtitle: '大纲 · 卷纲 · 章纲 · 设定',
         icon: Icons.account_tree_outlined,
         accent: const Color(0xFF5A6B52),
-        onTap: () => _open(
-          context,
-          OutlineScreen(book: book, onlyLevel: OutlineLevel.outline),
-        ),
-      ),
-      _WorkEntry(
-        title: '卷纲',
-        subtitle: '分卷结构与每卷推进',
-        icon: Icons.layers_outlined,
-        accent: const Color(0xFF8A6A3B),
-        onTap: () => _open(
-          context,
-          OutlineScreen(book: book, onlyLevel: OutlineLevel.detail),
-        ),
-      ),
-      _WorkEntry(
-        title: '章纲',
-        subtitle: '逐章细纲与情节节拍',
-        icon: Icons.view_list_outlined,
-        accent: const Color(0xFF3F5268),
-        onTap: () => _open(
-          context,
-          OutlineScreen(book: book, onlyLevel: OutlineLevel.chapter),
-        ),
+        onTap: () => _open(context, OutlineWorkspaceScreen(book: book)),
       ),
       _WorkEntry(
         title: '人物卡',
@@ -70,13 +46,6 @@ class WorkScreen extends ConsumerWidget {
         icon: Icons.people_outline,
         accent: const Color(0xFFA83B29),
         onTap: () => _open(context, CharacterCardsScreen(book: book)),
-      ),
-      _WorkEntry(
-        title: '设定',
-        subtitle: '世界观、势力、功法与命名',
-        icon: Icons.auto_awesome_outlined,
-        accent: const Color(0xFF6B5B95),
-        onTap: () => _open(context, GeneratorScreen(book: book)),
       ),
     ];
 

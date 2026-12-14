@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0.0.9",
-  "notes": "1.5.0.0.9 — 自动阅读重做为滚屏阅读：文字一行一行连续上移（不再整页翻），速度按「行/秒」在设置里调节；点屏幕或「停止」即可暂停，章节读完自动接下一章。",
+  "version": "1.5.0.1.0",
+  "notes": "1.5.0.1.0 — 大纲模块整体重构：大纲、卷纲、章纲、设定合并为一个工作台，左栏切换、中栏条目、右栏编辑，带返回按钮；支持新增/删除/保存、AI 生成与 Markdown 导出；版本记录页的版本号固定单行显示，不再折行。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.9/Moxiap-1.5.0.0.9-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.9/Moxiap-1.5.0.0.9-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.1.0/Moxiap-1.5.0.1.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.1.0/Moxiap-1.5.0.1.0-Setup-win-x64.exe"
   }
 }

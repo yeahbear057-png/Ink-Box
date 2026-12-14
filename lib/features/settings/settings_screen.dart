@@ -471,12 +471,17 @@ class _VersionLogTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 58,
-            child: Text(
-              version,
-              style: MoxiapTheme.serif(
-                size: 12.5,
-                color: current ? MoxiapTheme.cinnabar : MoxiapTheme.inkSoft,
+            width: 98,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Text(
+                version,
+                maxLines: 1,
+                softWrap: false,
+                style: MoxiapTheme.serif(
+                  size: 12.5,
+                  color: current ? MoxiapTheme.cinnabar : MoxiapTheme.inkSoft,
+                ),
               ),
             ),
           ),

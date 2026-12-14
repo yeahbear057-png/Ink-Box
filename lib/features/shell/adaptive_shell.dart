@@ -14,7 +14,7 @@ import '../deconstruct/deconstruction_screen.dart';
 import '../generator/generator_screen.dart';
 import '../library/library_screen.dart';
 import '../market/market_screen.dart';
-import '../outline/outline_screen.dart';
+import '../outline/outline_workspace_screen.dart';
 import '../settings/settings_screen.dart';
 import '../shelf/shelf_screen.dart';
 
@@ -64,7 +64,7 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
   Widget _pageOf(String id) => switch (id) {
         'works' => const LibraryScreen(),
         'settings_book' => const GeneratorScreen(),
-        'outline' => const OutlineScreen(),
+        'outline' => const OutlineWorkspaceScreen(),
         'deconstruct' => const DeconstructionScreen(),
         'market' => const MarketScreen(),
         'shelf' => const ShelfScreen(),
