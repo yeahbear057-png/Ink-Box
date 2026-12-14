@@ -10,6 +10,7 @@ enum ReaderTurnMode {
   slide('平移'),
   fade('淡入淡出'),
   flip('3D 翻书'),
+  curl('仿真卷页'),
   none('无动画');
 
   const ReaderTurnMode(this.label);
@@ -37,7 +38,7 @@ class ReaderPrefs {
     this.lineHeight = 2.0,
     this.paragraphSpacing = 0.8,
     this.autoSeconds = 6,
-    this.turnMode = ReaderTurnMode.cover,
+    this.turnMode = ReaderTurnMode.curl,
   });
 
   static const double minFontSize = 13;

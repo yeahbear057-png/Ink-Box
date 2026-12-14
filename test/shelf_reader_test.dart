@@ -302,6 +302,57 @@ void main() {
     });
   }
 
+
+  testWidgets('仿真卷页：拖拽超过一半松手会翻页', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_turn_mode': 'curl'});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(),
+              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 / '), findsOneWidget);
+
+    // 向左拖 240px（宽 390，约 61%），松手后应完成翻页。
+    await tester.drag(find.byType(ShelfReaderScreen), const Offset(-240, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 / '), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('仿真卷页：拖一点点松手会弹回原页', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_turn_mode': 'curl'});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(),
+              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ShelfReaderScreen), const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 / '), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('窄屏分页阅读：可翻到下一页，底部不再有操作栏', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

@@ -90,10 +90,8 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     super.initState();
     _flip = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed) _commitFlip();
-      });
+      duration: const Duration(milliseconds: 300),
+    );
     _load();
   }
 
@@ -329,32 +327,9 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
   }
 
   // ---------------------------------------------------------------- 翻页
-  void _turn(int direction) {
-    if (_flip.isAnimating) return;
+  /// 准备目标页（不启动动画）。成功返回 true。
+  bool _prepareTurn(int direction) {
     final total = _toc?.chapters.length ?? 0;
-
-    // 无动画模式直接切页，不走动画控制器。
-    if (ref.read(readerPrefsProvider).turnMode == ReaderTurnMode.none) {
-      if (direction > 0) {
-        if (_pageIndex + 1 < _pages.length) {
-          setState(() => _pageIndex += 1);
-        } else if (_chapter + 1 < total) {
-          _goToChapter(_chapter + 1);
-        } else {
-          _snack('已经是最后一章了');
-        }
-      } else {
-        if (_pageIndex > 0) {
-          setState(() => _pageIndex -= 1);
-        } else if (_chapter > 0) {
-          _goToChapter(_chapter - 1, toLastPage: true);
-        } else {
-          _snack('已经是第一章了');
-        }
-      }
-      return;
-    }
-
     if (direction > 0) {
       if (_pageIndex + 1 < _pages.length) {
         _pendingPage = _pageIndex + 1;
@@ -363,7 +338,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
         _pendingToLast = false;
       } else {
         _snack('已经是最后一章了');
-        return;
+        return false;
       }
     } else {
       if (_pageIndex > 0) {
@@ -373,11 +348,81 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
         _pendingToLast = true;
       } else {
         _snack('已经是第一章了');
-        return;
+        return false;
       }
     }
     _flipDir = direction;
-    _flip.forward(from: 0);
+    return true;
+  }
+
+  void _turn(int direction) {
+    if (_flip.isAnimating) return;
+    final mode = ref.read(readerPrefsProvider).turnMode;
+
+    // 无动画模式直接切页，不走动画控制器。
+    if (mode == ReaderTurnMode.none) {
+      if (_prepareTurn(direction)) {
+        final page = _pendingPage;
+        final chapter = _pendingChapter;
+        final toLast = _pendingToLast;
+        _pendingPage = null;
+        _pendingChapter = null;
+        if (chapter != null) {
+          _goToChapter(chapter, toLastPage: toLast);
+        } else if (page != null) {
+          setState(() => _pageIndex = page);
+        }
+      }
+      return;
+    }
+
+    if (!_prepareTurn(direction)) return;
+    setState(() {});
+    _flip.forward(from: 0).whenComplete(() {
+      if (!mounted) return;
+      if (_flip.value >= 0.999) _commitFlip();
+    });
+  }
+
+  // ------------------------------------------------------- 仿真卷页的拖拽
+  void _curlDragStart() {
+    if (ref.read(readerPrefsProvider).turnMode != ReaderTurnMode.curl) return;
+    if (_flip.isAnimating) return;
+  }
+
+  void _curlDragUpdate(double dx, double width, int direction) {
+    if (ref.read(readerPrefsProvider).turnMode != ReaderTurnMode.curl) return;
+    if (_flip.isAnimating) return;
+    if (_pendingPage == null && _pendingChapter == null) {
+      if (!_prepareTurn(direction)) return;
+      setState(() {});
+      _flip.value = 0;
+    }
+    final delta = (dx / width) * (direction > 0 ? -1 : 1);
+    _flip.value = (_flip.value + delta).clamp(0.0, 0.99);
+  }
+
+  void _curlDragEnd() {
+    if (ref.read(readerPrefsProvider).turnMode != ReaderTurnMode.curl) return;
+    if (_flip.isAnimating) return;
+    if (_pendingPage == null && _pendingChapter == null) return;
+    if (_flip.value >= 0.35) {
+      _flip
+          .animateTo(1, duration: const Duration(milliseconds: 220))
+          .whenComplete(() {
+        if (mounted && _flip.value >= 0.999) _commitFlip();
+      });
+    } else {
+      _flip
+          .animateTo(0, duration: const Duration(milliseconds: 180))
+          .whenComplete(() {
+        if (!mounted) return;
+        setState(() {
+          _pendingPage = null;
+          _pendingChapter = null;
+        });
+      });
+    }
   }
 
   void _commitFlip() {
@@ -731,7 +776,18 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
                 setState(() => _chrome = !_chrome);
               }
             },
+            onHorizontalDragStart: (_) => _curlDragStart(),
+            onHorizontalDragUpdate: (details) {
+              final dx = details.primaryDelta ?? 0;
+              if (dx == 0) return;
+              _curlDragUpdate(dx, constraints.maxWidth, dx > 0 ? -1 : 1);
+            },
             onHorizontalDragEnd: (details) {
+              if (ref.read(readerPrefsProvider).turnMode ==
+                  ReaderTurnMode.curl) {
+                _curlDragEnd();
+                return;
+              }
               final v = details.primaryVelocity ?? 0;
               if (v < -140) {
                 _turn(1);
@@ -812,6 +868,46 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     final sign = _flipDir >= 0 ? 1.0 : -1.0;
 
     switch (prefs.turnMode) {
+      case ReaderTurnMode.curl:
+        final turning = _flipDir >= 0 ? outgoing : (incoming ?? outgoing);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (incoming != null && _flipDir >= 0) incoming,
+            if (_flipDir < 0) outgoing,
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (context, child) {
+                final t = _flip.value;
+                final reveal = _flipDir >= 0 ? 1 - t : t;
+                if (reveal <= 0.001) return const SizedBox.shrink();
+                if (reveal >= 0.999) return child!;
+                return ClipPath(
+                  clipper: _CurlClipper(progress: reveal),
+                  child: child,
+                );
+              },
+              child: turning,
+            ),
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (context, _) {
+                final t = _flip.value;
+                final reveal = _flipDir >= 0 ? 1 - t : t;
+                if (reveal <= 0.02 || reveal >= 0.995) {
+                  return const SizedBox.shrink();
+                }
+                return IgnorePointer(
+                  child: CustomPaint(
+                    painter: _CurlShadowPainter(progress: reveal),
+                    size: Size.infinite,
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+
       case ReaderTurnMode.none:
         return outgoing;
 
@@ -1543,4 +1639,83 @@ class _BookmarkSheet extends StatelessWidget {
       ],
     );
   }
+}
+
+// ------------------------------------------------------------------ 仿真卷页
+/// 卷页裁剪：只保留左侧可见部分，右边界沿折线鼓出一段弧，模拟纸页卷边。
+class _CurlClipper extends CustomClipper<Path> {
+  _CurlClipper({required this.progress});
+
+  /// 可见比例 0（全部卷走）… 1（完整一页）。
+  final double progress;
+
+  static double _bulge(double p, double width) =>
+      math.sin(math.pi * p) * math.min(width * 0.14, 90);
+
+  @override
+  Path getClip(Size size) {
+    final p = progress.clamp(0.0, 1.0);
+    final edge = size.width * p;
+    final bulge = _bulge(p, size.width);
+    return Path()
+      ..moveTo(0, 0)
+      ..lineTo(edge, 0)
+      ..quadraticBezierTo(edge + bulge, size.height * .5, edge, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_CurlClipper oldClipper) => oldClipper.progress != progress;
+}
+
+/// 卷边投影与高光：让纸页看起来有厚度，而不是硬边裁剪。
+class _CurlShadowPainter extends CustomPainter {
+  _CurlShadowPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = progress.clamp(0.0, 1.0);
+    final edge = size.width * p;
+    final bulge = _CurlClipper._bulge(p, size.width);
+    final fold = Path()
+      ..moveTo(edge, 0)
+      ..quadraticBezierTo(edge + bulge, size.height * .5, edge, size.height);
+
+    // 外层柔光投影（落在已经翻走的那一侧）。
+    canvas.drawPath(
+      fold,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 30
+        ..color = const Color(0x33000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+    );
+    // 内层加深，贴近折痕。
+    canvas.drawPath(
+      fold,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 14
+        ..color = const Color(0x26000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    // 纸边高光。
+    canvas.drawPath(
+      fold,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 1.6
+        ..color = const Color(0x59FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CurlShadowPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

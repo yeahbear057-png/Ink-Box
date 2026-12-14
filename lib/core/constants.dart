@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.5.0.0.5';
-  static const int buildNumber = 24;
+  static const String appVersion = '1.5.0.0.6';
+  static const int buildNumber = 25;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 5;
 
@@ -56,6 +56,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.5.0.0.6 — 新增「仿真卷页」并设为默认：纸页边缘卷曲、带柔和投影与纸边高光，手指拖动时页面跟手卷起，拖过一半松手自动翻页、不到一半弹回；设置里仍可切回覆盖/平移/淡入淡出/3D 翻书/无动画。',
     '1.5.0.0.5 — 翻页效果可自选：覆盖、平移、淡入淡出、3D 翻书、无动画，设置里切换立即生效并记住；跨章翻页会预先排好下一章那一页，动画不再透出空白。',
     '1.5.0.0.4 — 修复阅读器翻页丢字：改为按真实排版测量分页，超长段落自动切分到下一页；翻页改为单次 3D 翻书动画，不再出现重影；桌面端目录默认收起、可一键唤出；点正文中间显示或隐藏工具栏，新增自动阅读与翻页间隔设置；书架移除副标题与筛选条，导入按钮右对齐。',
     '1.5.0.0.3 — 阅读界面净化：隐藏底部「上一章/下一章」操作栏，顶部标题栏压缩到最小，正文区域更大；翻页改为带透视与阴影的翻书效果；新增段落间距可调，并记住背景与字号。',
