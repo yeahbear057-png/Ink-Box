@@ -415,6 +415,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+
+  testWidgets('自动阅读：连续按间隔上移翻页', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(),
+              initialText: _book(chapters: 2, charsPerChapter: 4000)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('自动阅读'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 / '), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 / '), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手动翻页会停止自动阅读', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(),
+              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('自动阅读'));
+    await tester.pumpAndSettle();
+    expect(find.text('停止'), findsOneWidget);
+
+    final size = tester.getSize(find.byType(ShelfReaderScreen));
+    await tester.tapAt(Offset(size.width * 0.9, size.height * 0.45));
+    await tester.pumpAndSettle();
+    expect(find.text('自动阅读'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('窄屏分页阅读：可翻到下一页，底部不再有操作栏', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

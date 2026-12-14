@@ -355,8 +355,9 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     return true;
   }
 
-  void _turn(int direction) {
+  void _turn(int direction, {bool fromAuto = false}) {
     if (_flip.isAnimating) return;
+    if (!fromAuto && _autoReading) _stopAutoRead(silent: true);
     final mode = ref.read(readerPrefsProvider).turnMode;
 
     // 无动画模式直接切页，不走动画控制器。
@@ -378,6 +379,9 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
 
     if (!_prepareTurn(direction)) return;
     setState(() {});
+    _flip.duration = _autoReading
+        ? const Duration(milliseconds: 760)
+        : const Duration(milliseconds: 300);
     _flip.forward(from: 0).whenComplete(() {
       if (!mounted) return;
       if (_flip.value >= 0.999) _commitFlip();
@@ -386,6 +390,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
 
   // ------------------------------------------------------- 仿真卷页的拖拽
   void _curlDragStart() {
+    if (_autoReading) _stopAutoRead(silent: true);
     if (ref.read(readerPrefsProvider).turnMode != ReaderTurnMode.curl) return;
     if (_flip.isAnimating) return;
   }
@@ -440,6 +445,18 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
   }
 
   // ------------------------------------------------------------ 自动阅读
+  void _stopAutoRead({bool silent = false}) {
+    if (!_autoReading) return;
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    if (!mounted) {
+      _autoReading = false;
+      return;
+    }
+    setState(() => _autoReading = false);
+    if (!silent) _snack('已暂停自动阅读');
+  }
+
   void _toggleAutoRead() {
     final next = !_autoReading;
     _autoTimer?.cancel();
@@ -461,8 +478,8 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     setState(() => _autoReading = true);
     _snack('自动阅读已开启：每 ${seconds.toStringAsFixed(0)} 秒翻一页');
 
-    // 立刻翻一页，让用户马上看到反应，不用等第一个间隔。
-    _turn(1);
+    // 立刻向上移动一页，让用户马上看到反应，不用等第一个间隔。
+    _turn(1, fromAuto: true);
 
     _autoTimer = Timer.periodic(
       Duration(milliseconds: (seconds * 1000).round()),
@@ -476,7 +493,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
           _snack('已读到最后一页');
           return;
         }
-        _turn(1);
+        _turn(1, fromAuto: true);
       },
     );
   }
@@ -883,6 +900,38 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     }
 
     final sign = _flipDir >= 0 ? 1.0 : -1.0;
+
+    // 自动阅读：从下往上缓缓移动，不受翻页方式影响。
+    if (_autoReading) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedBuilder(
+            animation: _flip,
+            builder: (context, child) {
+              final t = Curves.easeInOutCubic.transform(_flip.value);
+              return Transform.translate(
+                offset: Offset(0, -height * t),
+                child: child,
+              );
+            },
+            child: outgoing,
+          ),
+          if (incoming != null)
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (context, child) {
+                final t = Curves.easeInOutCubic.transform(_flip.value);
+                return Transform.translate(
+                  offset: Offset(0, height * (1 - t)),
+                  child: child,
+                );
+              },
+              child: incoming,
+            ),
+        ],
+      );
+    }
 
     switch (prefs.turnMode) {
       case ReaderTurnMode.curl:
