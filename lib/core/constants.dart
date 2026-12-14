@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.5.0.1.1';
-  static const int buildNumber = 30;
+  static const String appVersion = '1.5.0.2.0';
+  static const int buildNumber = 31;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 5;
 
@@ -55,6 +55,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.5.0.2.0 — 大纲改为真正的父子层级：大纲 → 卷纲 → 章纲，可展开收起、逐层新增，删除父级会连带子级；左侧模块精简为大纲 / 设定 / 人物卡，人物卡并入工作台；作品页重新设计为书籍概览 + 继续码字 + 模块入口，并移除外层人物卡卡片。',
     '1.5.0.1.1 — 移除左侧外层「设定」「大纲」两个入口：这两块已并入作品内的大纲工作台，侧栏只保留作品、拆书、市场、书架与设置。',
     '1.5.0.1.0 — 大纲模块整体重构：大纲、卷纲、章纲、设定合并为一个工作台，左栏切换、中栏条目、右栏编辑，带返回按钮；支持新增/删除/保存、AI 生成与 Markdown 导出；版本记录页的版本号固定单行显示，不再折行。',
     '1.5.0.0.9 — 自动阅读重做为滚屏阅读：文字一行一行连续上移（不再整页翻），速度按「行/秒」在设置里调节；点屏幕或「停止」即可暂停，章节读完自动接下一章。',

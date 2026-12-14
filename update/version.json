@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0.1.1",
-  "notes": "1.5.0.1.1 — 移除左侧外层「设定」「大纲」两个入口：这两块已并入作品内的大纲工作台，侧栏只保留作品、拆书、市场、书架与设置。",
+  "version": "1.5.0.2.0",
+  "notes": "1.5.0.2.0 — 大纲改为真正的父子层级：大纲 → 卷纲 → 章纲，可展开收起、逐层新增，删除父级会连带子级；左侧模块精简为大纲 / 设定 / 人物卡，人物卡并入工作台；作品页重新设计为书籍概览 + 继续码字 + 模块入口，并移除外层人物卡卡片。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.1.1/Moxiap-1.5.0.1.1-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.1.1/Moxiap-1.5.0.1.1-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.2.0/Moxiap-1.5.0.2.0-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.2.0/Moxiap-1.5.0.2.0-Setup-win-x64.exe"
   }
 }
