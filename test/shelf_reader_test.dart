@@ -353,6 +353,68 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+
+  testWidgets('自动阅读：点击后立即翻页并显示停止', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(),
+              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 / '), findsOneWidget);
+
+    await tester.tap(find.text('自动阅读'));
+    await tester.pumpAndSettle();
+
+    // 立即翻页：不再等一个完整间隔。
+    expect(find.textContaining('2 / '), findsOneWidget);
+    expect(find.text('停止'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自动阅读：点停止后不再继续翻页', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MoxiapTheme.light,
+          home: ShelfReaderScreen(
+              book: _shelfBook(),
+              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('自动阅读'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 / '), findsOneWidget);
+
+    await tester.tap(find.text('停止'));
+    await tester.pumpAndSettle();
+    expect(find.text('自动阅读'), findsOneWidget);
+
+    // 间隔已过，但已暂停，不应再翻。
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 / '), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('窄屏分页阅读：可翻到下一页，底部不再有操作栏', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

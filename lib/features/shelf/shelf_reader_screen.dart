@@ -138,7 +138,8 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
         _chapter = index;
         _chapterText = _chapterTextOf(toc, index, text);
         _paragraphs = _paragraphsOf(_chapterText,
-            dropFirstIf: toc.chapters.isEmpty ? null : toc.chapters[index].title);
+            dropFirstIf:
+                toc.chapters.isEmpty ? null : toc.chapters[index].title);
         _pageKey = '';
         _pageIndex = 0;
       });
@@ -195,7 +196,8 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
       _chapter = target;
       _chapterText = _chapterTextOf(toc, target, text);
       _paragraphs = _paragraphsOf(_chapterText,
-          dropFirstIf: toc.chapters.isEmpty ? null : toc.chapters[target].title);
+          dropFirstIf:
+              toc.chapters.isEmpty ? null : toc.chapters[target].title);
       _pageKey = '';
       _pageIndex = 0;
       _pendingToLast = toLastPage;
@@ -250,9 +252,8 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     return out;
   }
 
-  List<List<_PageUnit>> _layoutPages(
-      List<String> paragraphs, double width, double height,
-      double fontSize, double lineHeight, double gap) {
+  List<List<_PageUnit>> _layoutPages(List<String> paragraphs, double width,
+      double height, double fontSize, double lineHeight, double gap) {
     if (paragraphs.isEmpty) return const [];
     final style = TextStyle(
       fontSize: fontSize,
@@ -298,14 +299,13 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     if (toc == null || text == null || toc.chapters.isEmpty) return const [];
     final target = chapterIndex.clamp(0, toc.chapters.length - 1);
     final chapterText = _chapterTextOf(toc, target, text);
-    final paragraphs = _paragraphsOf(chapterText,
-        dropFirstIf: toc.chapters[target].title);
+    final paragraphs =
+        _paragraphsOf(chapterText, dropFirstIf: toc.chapters[target].title);
     return _layoutPages(paragraphs, width, height, prefs.fontSize,
         prefs.lineHeight, prefs.paragraphGap);
   }
 
-  void _ensurePages(
-      double width, double height, ReaderPrefs prefs) {
+  void _ensurePages(double width, double height, ReaderPrefs prefs) {
     final key = '$_chapter|${width.round()}|${height.round()}|'
         '${prefs.fontSize}|${prefs.lineHeight}|${prefs.paragraphSpacing}';
     if (key == _pageKey && _pages.isNotEmpty) return;
@@ -443,17 +443,34 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
   void _toggleAutoRead() {
     final next = !_autoReading;
     _autoTimer?.cancel();
-    setState(() => _autoReading = next);
-    if (!next) return;
+
+    if (!next) {
+      setState(() => _autoReading = false);
+      _snack('已暂停自动阅读');
+      return;
+    }
+
+    final total = _toc?.chapters.length ?? 0;
+    final canTurn = _pageIndex + 1 < _pages.length || _chapter + 1 < total;
+    if (!canTurn) {
+      _snack('已经是最后一页了，无法自动翻页');
+      return;
+    }
 
     final seconds = ref.read(readerPrefsProvider).autoSeconds;
+    setState(() => _autoReading = true);
+    _snack('自动阅读已开启：每 ${seconds.toStringAsFixed(0)} 秒翻一页');
+
+    // 立刻翻一页，让用户马上看到反应，不用等第一个间隔。
+    _turn(1);
+
     _autoTimer = Timer.periodic(
       Duration(milliseconds: (seconds * 1000).round()),
       (_) {
         if (!mounted) return;
-        final total = _toc?.chapters.length ?? 0;
+        final chapters = _toc?.chapters.length ?? 0;
         final hasMorePages = _pageIndex + 1 < _pages.length;
-        if (!hasMorePages && _chapter + 1 >= total) {
+        if (!hasMorePages && _chapter + 1 >= chapters) {
           _autoTimer?.cancel();
           setState(() => _autoReading = false);
           _snack('已读到最后一页');
@@ -1135,24 +1152,30 @@ class _ReaderBottomBar extends StatelessWidget {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: background,
-        border: Border(top: BorderSide(color: foreground.withValues(alpha: .12))),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            item(Icons.list_alt, '目录', onToc),
-            item(
-              autoReading ? Icons.pause_circle_outline : Icons.play_circle_outline,
-              autoReading ? '停止' : '自动阅读',
-              onToggleAuto,
-              active: autoReading,
-            ),
-            item(Icons.tune, '设置', onSettings),
-          ],
+    return Material(
+      color: background,
+      child: Container(
+        decoration: BoxDecoration(
+          color: background,
+          border:
+              Border(top: BorderSide(color: foreground.withValues(alpha: .12))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              item(Icons.list_alt, '目录', onToc),
+              item(
+                autoReading
+                    ? Icons.pause_circle_outline
+                    : Icons.play_circle_outline,
+                autoReading ? '停止' : '自动阅读',
+                onToggleAuto,
+                active: autoReading,
+              ),
+              item(Icons.tune, '设置', onSettings),
+            ],
+          ),
         ),
       ),
     );
