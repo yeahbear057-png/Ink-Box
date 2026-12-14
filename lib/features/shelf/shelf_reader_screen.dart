@@ -252,9 +252,10 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     return out;
   }
 
-  List<List<_PageUnit>> _layoutPages(double width, double height,
+  List<List<_PageUnit>> _layoutPages(
+      List<String> paragraphs, double width, double height,
       double fontSize, double lineHeight, double gap) {
-    if (_paragraphs.isEmpty) return const [];
+    if (paragraphs.isEmpty) return const [];
     final style = TextStyle(
       fontSize: fontSize,
       height: lineHeight,
@@ -272,7 +273,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
       }
     }
 
-    for (final paragraph in _paragraphs) {
+    for (final paragraph in paragraphs) {
       final pieces = _fitParagraph(paragraph, style, width, height);
       for (var i = 0; i < pieces.length; i++) {
         final unit = _PageUnit(pieces[i].$1, i == 0);
@@ -291,12 +292,27 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     return pages;
   }
 
+  /// 为跨章翻页渲染「将要出现的那一页」：预排版相邻章节。
+  List<List<_PageUnit>> _previewChapter(
+      int chapterIndex, double width, double height, ReaderPrefs prefs) {
+    final toc = _toc;
+    final text = _text;
+    if (toc == null || text == null || toc.chapters.isEmpty) return const [];
+    final target = chapterIndex.clamp(0, toc.chapters.length - 1);
+    final chapterText = _chapterTextOf(toc, target, text);
+    final paragraphs = _paragraphsOf(chapterText,
+        dropFirstIf: toc.chapters[target].title);
+    return _layoutPages(paragraphs, width, height, prefs.fontSize,
+        prefs.lineHeight, prefs.paragraphGap);
+  }
+
   void _ensurePages(
       double width, double height, ReaderPrefs prefs) {
     final key = '$_chapter|${width.round()}|${height.round()}|'
         '${prefs.fontSize}|${prefs.lineHeight}|${prefs.paragraphSpacing}';
     if (key == _pageKey && _pages.isNotEmpty) return;
     final pages = _layoutPages(
+      _paragraphs,
       width,
       height,
       prefs.fontSize,
@@ -316,6 +332,28 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
   void _turn(int direction) {
     if (_flip.isAnimating) return;
     final total = _toc?.chapters.length ?? 0;
+
+    // 无动画模式直接切页，不走动画控制器。
+    if (ref.read(readerPrefsProvider).turnMode == ReaderTurnMode.none) {
+      if (direction > 0) {
+        if (_pageIndex + 1 < _pages.length) {
+          setState(() => _pageIndex += 1);
+        } else if (_chapter + 1 < total) {
+          _goToChapter(_chapter + 1);
+        } else {
+          _snack('已经是最后一章了');
+        }
+      } else {
+        if (_pageIndex > 0) {
+          setState(() => _pageIndex -= 1);
+        } else if (_chapter > 0) {
+          _goToChapter(_chapter - 1, toLastPage: true);
+        } else {
+          _snack('已经是第一章了');
+        }
+      }
+      return;
+    }
 
     if (direction > 0) {
       if (_pageIndex + 1 < _pages.length) {
@@ -701,56 +739,15 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
                 _turn(-1);
               }
             },
-            child: Stack(
-              children: [
-                if (_pendingPage != null && _pendingPage! < _pages.length)
-                  Positioned.fill(
-                    child: _pageView(_pendingPage!, prefs, fg, hPad),
-                  ),
-                Positioned.fill(
-                  child: AnimatedBuilder(
-                    animation: _flip,
-                    builder: (context, child) {
-                      final t = _flip.value;
-                      if (t == 0) return child!;
-                      final angle =
-                          (1 - t) * (math.pi / 2) * (_flipDir >= 0 ? -1 : 1);
-                      return Transform(
-                        alignment: _flipDir >= 0
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.0015)
-                          ..rotateY(angle),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            child!,
-                            // 翻动时书页背面的阴影，越接近合上越深。
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: _flipDir >= 0
-                                      ? Alignment.centerRight
-                                      : Alignment.centerLeft,
-                                  end: _flipDir >= 0
-                                      ? Alignment.centerLeft
-                                      : Alignment.centerRight,
-                                  colors: [
-                                    Colors.black.withValues(alpha: (1 - t) * 0.22),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    child: outgoing,
-                  ),
-                ),
-              ],
+            child: _turnLayer(
+              prefs: prefs,
+              fg: fg,
+              hPad: hPad,
+              width: constraints.maxWidth,
+              height: constraints.maxHeight,
+              textWidth: textWidth,
+              textHeight: textHeight,
+              outgoing: outgoing,
             ),
           );
         },
@@ -779,17 +776,218 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     );
   }
 
+  /// 根据设置里的翻页方式，把「当前页 / 下一页」组合成动画图层。
+  Widget _turnLayer({
+    required ReaderPrefs prefs,
+    required Color fg,
+    required double hPad,
+    required double width,
+    required double height,
+    required double textWidth,
+    required double textHeight,
+    required Widget outgoing,
+  }) {
+    final pending = _pendingPage != null || _pendingChapter != null;
+    if (!pending) return outgoing;
+
+    Widget? incoming;
+    if (_pendingPage != null && _pendingPage! < _pages.length) {
+      incoming = _pageView(_pendingPage!, prefs, fg, hPad);
+    } else if (_pendingChapter != null) {
+      final preview =
+          _previewChapter(_pendingChapter!, textWidth, textHeight, prefs);
+      if (preview.isNotEmpty) {
+        final index = _pendingToLast ? preview.length - 1 : 0;
+        incoming = _pageView(
+          index,
+          prefs,
+          fg,
+          hPad,
+          pages: preview,
+          chapterIndex: _pendingChapter,
+        );
+      }
+    }
+
+    final sign = _flipDir >= 0 ? 1.0 : -1.0;
+
+    switch (prefs.turnMode) {
+      case ReaderTurnMode.none:
+        return outgoing;
+
+      case ReaderTurnMode.fade:
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            outgoing,
+            if (incoming != null)
+              AnimatedBuilder(
+                animation: _flip,
+                builder: (context, child) => Opacity(
+                  opacity: Curves.easeInOut.transform(_flip.value),
+                  child: child,
+                ),
+                child: incoming,
+              ),
+          ],
+        );
+
+      case ReaderTurnMode.cover:
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            outgoing,
+            if (incoming != null)
+              AnimatedBuilder(
+                animation: _flip,
+                builder: (context, child) {
+                  final t = Curves.easeOutCubic.transform(_flip.value);
+                  final dx = sign * width * (1 - t);
+                  return Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        child!,
+                        // 新页左缘的投影，让「盖上来」有厚度。
+                        Align(
+                          alignment: sign > 0
+                              ? Alignment.centerLeft
+                              : Alignment.centerRight,
+                          child: Container(
+                            width: 22,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: sign > 0
+                                    ? Alignment.centerLeft
+                                    : Alignment.centerRight,
+                                end: sign > 0
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                colors: [
+                                  Colors.black.withValues(alpha: .20),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                child: incoming,
+              ),
+          ],
+        );
+
+      case ReaderTurnMode.slide:
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (context, child) {
+                final t = Curves.easeInOutCubic.transform(_flip.value);
+                return Transform.translate(
+                  offset: Offset(-sign * width * t, 0),
+                  child: child,
+                );
+              },
+              child: outgoing,
+            ),
+            if (incoming != null)
+              AnimatedBuilder(
+                animation: _flip,
+                builder: (context, child) {
+                  final t = Curves.easeInOutCubic.transform(_flip.value);
+                  return Transform.translate(
+                    offset: Offset(sign * width * (1 - t), 0),
+                    child: child,
+                  );
+                },
+                child: incoming,
+              ),
+          ],
+        );
+
+      case ReaderTurnMode.flip:
+        // 书页绕书脊方向转出：旧页在前旋转淡出，新页在下方淡入，
+        // 不复用镜像，避免文字反着翻。
+        final rotateOut = _flipDir >= 0;
+        final rotating = rotateOut ? outgoing : (incoming ?? outgoing);
+        final beneath = rotateOut ? incoming : outgoing;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            beneath ?? const SizedBox.shrink(),
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (context, child) {
+                final t = Curves.easeInOutCubic.transform(_flip.value);
+                final angle = rotateOut
+                    ? -(math.pi / 2.4) * t
+                    : (math.pi / 2.4) * (1 - t);
+                return Opacity(
+                  opacity: rotateOut ? (1 - t * 0.75) : t.clamp(0.2, 1.0),
+                  child: Transform(
+                    alignment: rotateOut
+                        ? Alignment.centerLeft
+                        : Alignment.centerRight,
+                    transform: Matrix4.identity()
+                      ..setEntry(3, 2, 0.0012)
+                      ..rotateY(angle),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        child!,
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: rotateOut
+                                  ? Alignment.centerLeft
+                                  : Alignment.centerRight,
+                              end: rotateOut
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              colors: [
+                                Colors.black.withValues(alpha: t * 0.28),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              child: rotating,
+            ),
+          ],
+        );
+    }
+  }
+
   Widget _pageView(
-      int index, ReaderPrefs prefs, Color fg, double hPad) {
-    final safeIndex = index.clamp(0, _pages.length - 1);
+    int index,
+    ReaderPrefs prefs,
+    Color fg,
+    double hPad, {
+    List<List<_PageUnit>>? pages,
+    int? chapterIndex,
+  }) {
+    final list = pages ?? _pages;
+    final chapter = chapterIndex ?? _chapter;
+    final safeIndex = index.clamp(0, list.length - 1);
     final toc = _toc;
     return _ReaderPage(
-      units: _pages[safeIndex],
+      units: list[safeIndex],
       chapterTitle: (toc == null || toc.chapters.isEmpty)
           ? widget.book.title
-          : toc.chapters[_chapter].title,
+          : toc.chapters[chapter].title,
       page: safeIndex + 1,
-      pages: _pages.length,
+      pages: list.length,
       fontSize: prefs.fontSize,
       lineHeight: prefs.lineHeight,
       paragraphGap: prefs.paragraphGap,
@@ -1183,6 +1381,30 @@ class _ReaderSettingsSheet extends ConsumerWidget {
                 label: prefs.autoSeconds.toStringAsFixed(0),
                 onChanged: (v) =>
                     controller.update(prefs.copyWith(autoSeconds: v)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '翻页方式',
+                style: MoxiapTheme.caption(
+                  size: 11.5,
+                  spacing: .6,
+                  color: MoxiapTheme.inkFaint,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final mode in ReaderTurnMode.values)
+                    ChoiceChip(
+                      label: Text(mode.label),
+                      selected: prefs.turnMode == mode,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) =>
+                          controller.update(prefs.copyWith(turnMode: mode)),
+                    ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(

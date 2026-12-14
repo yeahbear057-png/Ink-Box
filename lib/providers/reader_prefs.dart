@@ -4,6 +4,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 import 'editor_prefs.dart' show EditorPaper;
 
+/// 翻页效果。
+enum ReaderTurnMode {
+  cover('覆盖'),
+  slide('平移'),
+  fade('淡入淡出'),
+  flip('3D 翻书'),
+  none('无动画');
+
+  const ReaderTurnMode(this.label);
+  final String label;
+}
+
 /// 阅读器的背景与字号偏好。背景复用码字界面的四套配色（宣纸/护眼绿/暖米/夜间）。
 class ReaderPrefs {
   final EditorPaper paper;
@@ -16,12 +28,16 @@ class ReaderPrefs {
   /// 自动阅读翻页间隔（秒）。
   final double autoSeconds;
 
+  /// 翻页效果。
+  final ReaderTurnMode turnMode;
+
   const ReaderPrefs({
     this.paper = EditorPaper.paper,
     this.fontSize = 16,
     this.lineHeight = 2.0,
     this.paragraphSpacing = 0.8,
     this.autoSeconds = 6,
+    this.turnMode = ReaderTurnMode.cover,
   });
 
   static const double minFontSize = 13;
@@ -37,6 +53,7 @@ class ReaderPrefs {
     double? lineHeight,
     double? paragraphSpacing,
     double? autoSeconds,
+    ReaderTurnMode? turnMode,
   }) =>
       ReaderPrefs(
         paper: paper ?? this.paper,
@@ -44,6 +61,7 @@ class ReaderPrefs {
         lineHeight: lineHeight ?? this.lineHeight,
         paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
         autoSeconds: autoSeconds ?? this.autoSeconds,
+        turnMode: turnMode ?? this.turnMode,
       );
 }
 
@@ -71,6 +89,10 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
           (prefs.getDouble(AppConstants.prefReaderAutoSeconds) ??
                   state.autoSeconds)
               .clamp(2.0, 30.0),
+      turnMode: ReaderTurnMode.values.firstWhere(
+        (m) => m.name == prefs.getString(AppConstants.prefReaderTurnMode),
+        orElse: () => state.turnMode,
+      ),
     );
   }
 
@@ -83,6 +105,8 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
         AppConstants.prefReaderParagraphSpacing, value.paragraphSpacing);
     await prefs.setDouble(
         AppConstants.prefReaderAutoSeconds, value.autoSeconds);
+    await prefs.setString(
+        AppConstants.prefReaderTurnMode, value.turnMode.name);
   }
 }
 

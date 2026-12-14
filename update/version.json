@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0.0.4",
-  "notes": "1.5.0.0.4 — 修复阅读器翻页丢字：改为按真实排版测量分页，超长段落自动切分到下一页；翻页改为单次 3D 翻书动画，不再出现重影；桌面端目录默认收起、可一键唤出；点正文中间显示或隐藏工具栏，新增自动阅读与翻页间隔设置；书架移除副标题与筛选条，导入按钮右对齐。",
+  "version": "1.5.0.0.5",
+  "notes": "1.5.0.0.5 — 翻页效果可自选：覆盖、平移、淡入淡出、3D 翻书、无动画，设置里切换立即生效并记住；跨章翻页会预先排好下一章那一页，动画不再透出空白。",
   "downloads": {
-    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.4/Moxiap-1.5.0.0.4-Android-arm64.apk",
-    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.4/Moxiap-1.5.0.0.4-Setup-win-x64.exe"
+    "android": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.5/Moxiap-1.5.0.0.5-Android-arm64.apk",
+    "windows": "https://github.com/yeahbear057-png/Ink-Box/releases/download/v1.5.0.0.5/Moxiap-1.5.0.0.5-Setup-win-x64.exe"
   }
 }

@@ -257,6 +257,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+
+  test('翻页方式可持久化', () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = ReaderPrefsNotifier();
+    await notifier.update(
+      const ReaderPrefs().copyWith(turnMode: ReaderTurnMode.flip),
+    );
+    expect(notifier.state.turnMode, ReaderTurnMode.flip);
+
+    final restored = ReaderPrefsNotifier();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(restored.state.turnMode, ReaderTurnMode.flip);
+  });
+
+  for (final mode in ReaderTurnMode.values) {
+    testWidgets('翻页方式「${mode.label}」可以正常翻页', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'reader_turn_mode': mode.name,
+      });
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MoxiapTheme.light,
+            home: ShelfReaderScreen(
+                book: _shelfBook(),
+                initialText: _book(chapters: 2, charsPerChapter: 2400)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('1 / '), findsOneWidget);
+      final size = tester.getSize(find.byType(ShelfReaderScreen));
+      await tester.tapAt(Offset(size.width * 0.9, size.height * 0.45));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 / '), findsOneWidget,
+          reason: '${mode.label} 未翻到第 2 页');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('窄屏分页阅读：可翻到下一页，底部不再有操作栏', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
