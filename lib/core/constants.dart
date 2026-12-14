@@ -1,8 +1,8 @@
 /// 全局常量与枚举定义。
 class AppConstants {
   static const String appName = '墨匣';
-  static const String appVersion = '1.5.0.0.8';
-  static const int buildNumber = 27;
+  static const String appVersion = '1.5.0.0.9';
+  static const int buildNumber = 28;
   static const String dbName = 'moxiap.db';
   static const int dbVersion = 5;
 
@@ -43,6 +43,7 @@ class AppConstants {
   static const String prefReaderParagraphSpacing = 'reader_paragraph_spacing';
   static const String prefReaderAutoSeconds = 'reader_auto_seconds';
   static const String prefReaderTurnMode = 'reader_turn_mode';
+  static const String prefReaderAutoSpeed = 'reader_auto_speed';
 
   /// 导航入口的默认顺序（id 与 AdaptiveShell 中的目录对应）。
   static const List<String> defaultNavOrder = [
@@ -56,6 +57,7 @@ class AppConstants {
   ];
 
   static const List<String> versionLog = [
+    '1.5.0.0.9 — 自动阅读重做为滚屏阅读：文字一行一行连续上移（不再整页翻），速度按「行/秒」在设置里调节；点屏幕或「停止」即可暂停，章节读完自动接下一章。',
     '1.5.0.0.8 — 自动阅读改为「从下往上缓缓移动」：整页缓慢上移、下一页从底部升起，节奏更放松；手动翻页或拖动会立即停止自动阅读。',
     '1.5.0.0.7 — 修复自动阅读点了没反应：现在点击立即翻一页并有「已开启，每 N 秒翻一页」提示，底栏改用 Material 容器改善点击反馈；读到最后一页会自动停止并提示，点「停止」立即暂停。',
     '1.5.0.0.6 — 新增「仿真卷页」并设为默认：纸页边缘卷曲、带柔和投影与纸边高光，手指拖动时页面跟手卷起，拖过一半松手自动翻页、不到一半弹回；设置里仍可切回覆盖/平移/淡入淡出/3D 翻书/无动画。',

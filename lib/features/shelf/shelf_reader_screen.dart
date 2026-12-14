@@ -1,7 +1,7 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -47,7 +47,7 @@ class _PageUnit {
 }
 
 class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final ShelfReaderStore _store = ShelfReaderStore();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final Uuid _uuid = const Uuid();
@@ -82,8 +82,10 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
   bool _pendingToLast = false;
   int _flipDir = 1;
 
-  Timer? _autoTimer;
   bool _autoReading = false;
+  final ScrollController _autoScroll = ScrollController();
+  late final Ticker _autoTicker;
+  Duration _autoLast = Duration.zero;
 
   @override
   void initState() {
@@ -92,12 +94,14 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
+    _autoTicker = createTicker(_onAutoTick);
     _load();
   }
 
   @override
   void dispose() {
-    _autoTimer?.cancel();
+    _autoTicker.dispose();
+    _autoScroll.dispose();
     _flip.dispose();
     super.dispose();
   }
@@ -186,7 +190,8 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     return list;
   }
 
-  void _goToChapter(int index, {bool toLastPage = false}) {
+  void _goToChapter(int index,
+      {bool toLastPage = false, bool autoScrollStart = false}) {
     final toc = _toc;
     final text = _text;
     if (toc == null || text == null || toc.chapters.isEmpty) return;
@@ -203,6 +208,12 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
       _pendingToLast = toLastPage;
     });
     _store.saveProgress(_userId, widget.book.id, target);
+
+    if (autoScrollStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _autoScroll.hasClients) _autoScroll.jumpTo(0);
+      });
+    }
   }
 
   // ---------------------------------------------------------------- 分页
@@ -355,9 +366,9 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     return true;
   }
 
-  void _turn(int direction, {bool fromAuto = false}) {
+  void _turn(int direction) {
     if (_flip.isAnimating) return;
-    if (!fromAuto && _autoReading) _stopAutoRead(silent: true);
+    if (_autoReading) _stopAutoScroll(silent: true);
     final mode = ref.read(readerPrefsProvider).turnMode;
 
     // 无动画模式直接切页，不走动画控制器。
@@ -379,9 +390,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
 
     if (!_prepareTurn(direction)) return;
     setState(() {});
-    _flip.duration = _autoReading
-        ? const Duration(milliseconds: 760)
-        : const Duration(milliseconds: 300);
+    _flip.duration = const Duration(milliseconds: 300);
     _flip.forward(from: 0).whenComplete(() {
       if (!mounted) return;
       if (_flip.value >= 0.999) _commitFlip();
@@ -390,7 +399,7 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
 
   // ------------------------------------------------------- 仿真卷页的拖拽
   void _curlDragStart() {
-    if (_autoReading) _stopAutoRead(silent: true);
+    if (_autoReading) _stopAutoScroll(silent: true);
     if (ref.read(readerPrefsProvider).turnMode != ReaderTurnMode.curl) return;
     if (_flip.isAnimating) return;
   }
@@ -445,57 +454,85 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
   }
 
   // ------------------------------------------------------------ 自动阅读
-  void _stopAutoRead({bool silent = false}) {
+  /// 自动滚屏：按“每秒多少行”推进，一行一行往上走。
+  void _onAutoTick(Duration elapsed) {
+    if (!_autoReading || !mounted) return;
+    final dt = (elapsed - _autoLast).inMicroseconds / 1e6;
+    _autoLast = elapsed;
+    if (dt <= 0 || dt > 1) return;
+    if (!_autoScroll.hasClients) return;
+
+    final prefs = ref.read(readerPrefsProvider);
+    final lineHeightPx = prefs.fontSize * prefs.lineHeight;
+    final pxPerSecond = lineHeightPx * prefs.autoSpeed;
+    final position = _autoScroll.position;
+    final next = position.pixels + pxPerSecond * dt;
+
+    if (next >= position.maxScrollExtent - 0.5) {
+      final chapters = _toc?.chapters.length ?? 0;
+      if (_chapter + 1 < chapters) {
+        _goToChapter(_chapter + 1, autoScrollStart: true);
+      } else {
+        _stopAutoScroll();
+        _snack('已经是全书最后一页了');
+      }
+      return;
+    }
+    _autoScroll.jumpTo(next.clamp(0.0, position.maxScrollExtent));
+  }
+
+  void _startAutoScroll() {
+    if (_paragraphs.isEmpty) {
+      _snack('这一章没有正文');
+      return;
+    }
+    final prefs = ref.read(readerPrefsProvider);
+    setState(() => _autoReading = true);
+    _autoLast = Duration.zero;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_autoScroll.hasClients && _pages.isNotEmpty) {
+        final max = _autoScroll.position.maxScrollExtent;
+        if (max > 0) {
+          // 从当前页附近接着往下滚。
+          final fraction = (_pageIndex / _pages.length).clamp(0.0, 1.0);
+          _autoScroll.jumpTo((max * fraction).clamp(0.0, max));
+        }
+      }
+      if (!_autoTicker.isTicking) _autoTicker.start();
+    });
+
+    _snack(
+        '自动滚屏已开启：每秒 ${prefs.autoSpeed.toStringAsFixed(1)} 行，点屏幕暂停');
+  }
+
+  void _stopAutoScroll({bool silent = false}) {
+    _autoTicker.stop();
     if (!_autoReading) return;
-    _autoTimer?.cancel();
-    _autoTimer = null;
+
+    // 退出滚屏时把页码同步到当前位置，接着手动翻页不会跳回去。
+    if (_autoScroll.hasClients && _pages.isNotEmpty) {
+      final max = _autoScroll.position.maxScrollExtent;
+      if (max > 0) {
+        final fraction = (_autoScroll.offset / max).clamp(0.0, 1.0);
+        _pageIndex = ((_pages.length - 1) * fraction).round();
+      }
+    }
     if (!mounted) {
       _autoReading = false;
       return;
     }
     setState(() => _autoReading = false);
-    if (!silent) _snack('已暂停自动阅读');
+    if (!silent) _snack('已暂停自动滚屏');
   }
 
   void _toggleAutoRead() {
-    final next = !_autoReading;
-    _autoTimer?.cancel();
-
-    if (!next) {
-      setState(() => _autoReading = false);
-      _snack('已暂停自动阅读');
-      return;
+    if (_autoReading) {
+      _stopAutoScroll();
+    } else {
+      _startAutoScroll();
     }
-
-    final total = _toc?.chapters.length ?? 0;
-    final canTurn = _pageIndex + 1 < _pages.length || _chapter + 1 < total;
-    if (!canTurn) {
-      _snack('已经是最后一页了，无法自动翻页');
-      return;
-    }
-
-    final seconds = ref.read(readerPrefsProvider).autoSeconds;
-    setState(() => _autoReading = true);
-    _snack('自动阅读已开启：每 ${seconds.toStringAsFixed(0)} 秒翻一页');
-
-    // 立刻向上移动一页，让用户马上看到反应，不用等第一个间隔。
-    _turn(1, fromAuto: true);
-
-    _autoTimer = Timer.periodic(
-      Duration(milliseconds: (seconds * 1000).round()),
-      (_) {
-        if (!mounted) return;
-        final chapters = _toc?.chapters.length ?? 0;
-        final hasMorePages = _pageIndex + 1 < _pages.length;
-        if (!hasMorePages && _chapter + 1 >= chapters) {
-          _autoTimer?.cancel();
-          setState(() => _autoReading = false);
-          _snack('已读到最后一页');
-          return;
-        }
-        _turn(1, fromAuto: true);
-      },
-    );
   }
 
   ShelfBookmark? get _bookmarkOfChapter {
@@ -785,6 +822,29 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
       return const Center(child: CircularProgressIndicator(strokeWidth: 1.6));
     }
 
+    if (_autoReading) {
+      final scrolling = _autoScrollView(wide, prefs, bg, fg, toc);
+      if (!wide || !_showToc) return scrolling;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 300,
+            child: _TocPanel(
+              bookTitle: widget.book.title,
+              chapters: toc.chapters,
+              current: _chapter,
+              bookmarks: _bookmarks,
+              onSelect: (index) => _goToChapter(index),
+            ),
+          ),
+          const VerticalDivider(
+              width: 1, thickness: 1, color: MoxiapTheme.paperLine),
+          Expanded(child: scrolling),
+        ],
+      );
+    }
+
     final content = ColoredBox(
       color: bg,
       child: LayoutBuilder(
@@ -866,6 +926,56 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     );
   }
 
+  /// 自动滚屏视图：整章连续排版，由 Ticker 一点一点往上推。
+  Widget _autoScrollView(bool wide, ReaderPrefs prefs, Color bg, Color fg,
+      DeconstructToc toc) {
+    final hPad = wide ? 56.0 : 24.0;
+    final style = TextStyle(
+      fontSize: prefs.fontSize,
+      height: prefs.lineHeight,
+      letterSpacing: .2,
+      color: fg,
+    );
+    final title =
+        toc.chapters.isEmpty ? widget.book.title : toc.chapters[_chapter].title;
+
+    return ColoredBox(
+      color: bg,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _stopAutoScroll(),
+        child: ListView(
+          controller: _autoScroll,
+          padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 160),
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 12,
+                letterSpacing: .6,
+                color: fg.withValues(alpha: .55),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < _paragraphs.length; i++) ...[
+              if (i > 0) SizedBox(height: prefs.paragraphGap),
+              Text(_paragraphs[i], style: style),
+            ],
+            const SizedBox(height: 44),
+            Text(
+              '— 本章完 —',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: fg.withValues(alpha: .35),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// 根据设置里的翻页方式，把「当前页 / 下一页」组合成动画图层。
   Widget _turnLayer({
     required ReaderPrefs prefs,
@@ -900,38 +1010,6 @@ class _ShelfReaderScreenState extends ConsumerState<ShelfReaderScreen>
     }
 
     final sign = _flipDir >= 0 ? 1.0 : -1.0;
-
-    // 自动阅读：从下往上缓缓移动，不受翻页方式影响。
-    if (_autoReading) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          AnimatedBuilder(
-            animation: _flip,
-            builder: (context, child) {
-              final t = Curves.easeInOutCubic.transform(_flip.value);
-              return Transform.translate(
-                offset: Offset(0, -height * t),
-                child: child,
-              );
-            },
-            child: outgoing,
-          ),
-          if (incoming != null)
-            AnimatedBuilder(
-              animation: _flip,
-              builder: (context, child) {
-                final t = Curves.easeInOutCubic.transform(_flip.value);
-                return Transform.translate(
-                  offset: Offset(0, height * (1 - t)),
-                  child: child,
-                );
-              },
-              child: incoming,
-            ),
-        ],
-      );
-    }
 
     switch (prefs.turnMode) {
       case ReaderTurnMode.curl:
@@ -1529,7 +1607,7 @@ class _ReaderSettingsSheet extends ConsumerWidget {
               Row(
                 children: [
                   Text(
-                    '自动阅读翻页间隔',
+                    '自动滚屏速度',
                     style: MoxiapTheme.caption(
                       size: 11.5,
                       spacing: .6,
@@ -1537,18 +1615,18 @@ class _ReaderSettingsSheet extends ConsumerWidget {
                     ),
                   ),
                   const Spacer(),
-                  Text('${prefs.autoSeconds.toStringAsFixed(0)} 秒',
+                  Text('${prefs.autoSpeed.toStringAsFixed(1)} 行/秒',
                       style: const TextStyle(fontSize: 12)),
                 ],
               ),
               Slider(
-                value: prefs.autoSeconds,
-                min: 2,
-                max: 30,
-                divisions: 28,
-                label: prefs.autoSeconds.toStringAsFixed(0),
+                value: prefs.autoSpeed,
+                min: 0.2,
+                max: 5.0,
+                divisions: 48,
+                label: prefs.autoSpeed.toStringAsFixed(1),
                 onChanged: (v) =>
-                    controller.update(prefs.copyWith(autoSeconds: v)),
+                    controller.update(prefs.copyWith(autoSpeed: v)),
               ),
               const SizedBox(height: 4),
               Text(

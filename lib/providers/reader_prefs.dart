@@ -26,8 +26,11 @@ class ReaderPrefs {
   /// 段落间距，以字号为单位（0 = 不额外留白，2 = 约两个字高）。
   final double paragraphSpacing;
 
-  /// 自动阅读翻页间隔（秒）。
+  /// 自动阅读翻页间隔（秒）。旧版按页翻的节奏，保留兼容，不再使用。
   final double autoSeconds;
+
+  /// 自动滚屏速度：每秒上移多少行。
+  final double autoSpeed;
 
   /// 翻页效果。
   final ReaderTurnMode turnMode;
@@ -38,6 +41,7 @@ class ReaderPrefs {
     this.lineHeight = 2.0,
     this.paragraphSpacing = 0.8,
     this.autoSeconds = 6,
+    this.autoSpeed = 1.2,
     this.turnMode = ReaderTurnMode.curl,
   });
 
@@ -54,6 +58,7 @@ class ReaderPrefs {
     double? lineHeight,
     double? paragraphSpacing,
     double? autoSeconds,
+    double? autoSpeed,
     ReaderTurnMode? turnMode,
   }) =>
       ReaderPrefs(
@@ -62,6 +67,7 @@ class ReaderPrefs {
         lineHeight: lineHeight ?? this.lineHeight,
         paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
         autoSeconds: autoSeconds ?? this.autoSeconds,
+        autoSpeed: autoSpeed ?? this.autoSpeed,
         turnMode: turnMode ?? this.turnMode,
       );
 }
@@ -90,6 +96,9 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
           (prefs.getDouble(AppConstants.prefReaderAutoSeconds) ??
                   state.autoSeconds)
               .clamp(2.0, 30.0),
+      autoSpeed: (prefs.getDouble(AppConstants.prefReaderAutoSpeed) ??
+              state.autoSpeed)
+          .clamp(0.2, 5.0),
       turnMode: ReaderTurnMode.values.firstWhere(
         (m) => m.name == prefs.getString(AppConstants.prefReaderTurnMode),
         orElse: () => state.turnMode,
@@ -106,6 +115,7 @@ class ReaderPrefsNotifier extends StateNotifier<ReaderPrefs> {
         AppConstants.prefReaderParagraphSpacing, value.paragraphSpacing);
     await prefs.setDouble(
         AppConstants.prefReaderAutoSeconds, value.autoSeconds);
+    await prefs.setDouble(AppConstants.prefReaderAutoSpeed, value.autoSpeed);
     await prefs.setString(
         AppConstants.prefReaderTurnMode, value.turnMode.name);
   }

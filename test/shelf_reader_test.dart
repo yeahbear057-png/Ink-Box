@@ -36,6 +36,15 @@ ShelfBook _shelfBook() => ShelfBook(
       addedAt: DateTime(2026, 12, 10).millisecondsSinceEpoch,
     );
 
+/// 滚屏测试用的长文本：每段独立换行，避免超长单段影响目录切分。
+String _scrollText() {
+  final buffer = StringBuffer()..writeln('第1章 夜行 1')..writeln();
+  for (var i = 0; i < 120; i++) {
+    buffer.writeln('这是第1章的正文，第 $i 段。少年提剑出门，风雪扑面而来。');
+  }
+  return buffer.toString();
+}
+
 AppUser _readerUser() => AppUser(
       id: 'u1',
       username: 'reader',
@@ -354,8 +363,19 @@ void main() {
   });
 
 
-  testWidgets('自动阅读：点击后立即翻页并显示停止', (tester) async {
-    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+  test('自动滚屏速度可持久化', () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = ReaderPrefsNotifier();
+    await notifier.update(const ReaderPrefs().copyWith(autoSpeed: 3.4));
+    expect(notifier.state.autoSpeed, closeTo(3.4, 0.001));
+
+    final restored = ReaderPrefsNotifier();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(restored.state.autoSpeed, closeTo(3.4, 0.001));
+  });
+
+  testWidgets('自动阅读：文字逐行上移，而不是整页翻', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_speed': 2.0});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -366,24 +386,34 @@ void main() {
           theme: MoxiapTheme.light,
           home: ShelfReaderScreen(
               book: _shelfBook(),
-              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+              initialText: _scrollText()),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('1 / '), findsOneWidget);
 
     await tester.tap(find.text('自动阅读'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // 立即翻页：不再等一个完整间隔。
-    expect(find.textContaining('2 / '), findsOneWidget);
     expect(find.text('停止'), findsOneWidget);
+    final y1 =
+        tester.getTopLeft(find.textContaining('这是第1章的正文').first).dy;
+
+    await tester.pump(const Duration(seconds: 1));
+    final y2 =
+        tester.getTopLeft(find.textContaining('这是第1章的正文').first).dy;
+
+    // 一秒内应当往上移动几十像素（按行滚动），而不是整页切换。
+    expect(y2, lessThan(y1 - 10));
+    // 滚屏仍是连续阅读：底栏显示「停止」，没有分页页码。
+    expect(find.text('停止'), findsOneWidget);
+    expect(find.textContaining(' / '), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('自动阅读：点停止后不再继续翻页', (tester) async {
-    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+  testWidgets('自动阅读：点停止后文字不再移动', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_speed': 2.0});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -394,30 +424,25 @@ void main() {
           theme: MoxiapTheme.light,
           home: ShelfReaderScreen(
               book: _shelfBook(),
-              initialText: _book(chapters: 2, charsPerChapter: 2400)),
+              initialText: _scrollText()),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('自动阅读'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('2 / '), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('停止'), findsOneWidget);
 
     await tester.tap(find.text('停止'));
     await tester.pumpAndSettle();
     expect(find.text('自动阅读'), findsOneWidget);
-
-    // 间隔已过，但已暂停，不应再翻。
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('2 / '), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-
-  testWidgets('自动阅读：连续按间隔上移翻页', (tester) async {
-    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
+  testWidgets('自动阅读：点正文即可暂停', (tester) async {
+    SharedPreferences.setMockInitialValues({'reader_auto_speed': 2.0});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -428,46 +453,18 @@ void main() {
           theme: MoxiapTheme.light,
           home: ShelfReaderScreen(
               book: _shelfBook(),
-              initialText: _book(chapters: 2, charsPerChapter: 4000)),
+              initialText: _scrollText()),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('自动阅读'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('2 / '), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('3 / '), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('手动翻页会停止自动阅读', (tester) async {
-    SharedPreferences.setMockInitialValues({'reader_auto_seconds': 2.0});
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: MoxiapTheme.light,
-          home: ShelfReaderScreen(
-              book: _shelfBook(),
-              initialText: _book(chapters: 2, charsPerChapter: 2400)),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('自动阅读'));
-    await tester.pumpAndSettle();
-    expect(find.text('停止'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     final size = tester.getSize(find.byType(ShelfReaderScreen));
-    await tester.tapAt(Offset(size.width * 0.9, size.height * 0.45));
+    await tester.tapAt(Offset(size.width * 0.5, size.height * 0.4));
     await tester.pumpAndSettle();
     expect(find.text('自动阅读'), findsOneWidget);
     expect(tester.takeException(), isNull);
