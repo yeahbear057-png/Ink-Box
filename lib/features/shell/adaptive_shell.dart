@@ -11,10 +11,8 @@ import '../../providers/app_providers.dart';
 import '../../providers/deconstruction_controller.dart';
 import '../../providers/nav_order_provider.dart';
 import '../deconstruct/deconstruction_screen.dart';
-import '../generator/generator_screen.dart';
 import '../library/library_screen.dart';
 import '../market/market_screen.dart';
-import '../outline/outline_workspace_screen.dart';
 import '../settings/settings_screen.dart';
 import '../shelf/shelf_screen.dart';
 
@@ -28,8 +26,6 @@ class _NavItem {
 /// 入口目录。顺序不写死，由 [navOrderProvider] 决定。
 const List<_NavItem> _navItems = [
   _NavItem('works', Icons.menu_book_outlined, '作品'),
-  _NavItem('settings_book', Icons.person_search_outlined, '设定'),
-  _NavItem('outline', Icons.account_tree_outlined, '大纲'),
   _NavItem('deconstruct', Icons.auto_stories_outlined, '拆书'),
   _NavItem('market', Icons.storefront_outlined, '市场'),
   _NavItem('shelf', Icons.bookmarks_outlined, '书架'),
@@ -63,8 +59,6 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
 
   Widget _pageOf(String id) => switch (id) {
         'works' => const LibraryScreen(),
-        'settings_book' => const GeneratorScreen(),
-        'outline' => const OutlineWorkspaceScreen(),
         'deconstruct' => const DeconstructionScreen(),
         'market' => const MarketScreen(),
         'shelf' => const ShelfScreen(),
