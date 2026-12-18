@@ -87,4 +87,36 @@ void main() {
     expect(find.textContaining('已授权'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('导入的书有下载按钮，平台收藏没有', (tester) async {
+    final local = ShelfBook(
+      id: 'local_1',
+      title: '本地导入的书',
+      platformId: 'local',
+      platformName: '本机导入',
+      origin: 'import',
+      textPath: '/tmp/local_1.txt',
+      chars: 123456,
+      addedAt: DateTime(2026, 12, 18).millisecondsSinceEpoch,
+    );
+    SharedPreferences.setMockInitialValues({
+      'shelf_books_v1': jsonEncode([local.toMap(), _book().toMap()]),
+    });
+
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(theme: MoxiapTheme.light, home: const ShelfScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('本地导入的书'), findsOneWidget);
+    // 只有导入且可读的书显示下载按钮。
+    expect(find.byIcon(Icons.file_download_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

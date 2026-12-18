@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +27,7 @@ class ShelfScreen extends ConsumerStatefulWidget {
 
 class _ShelfScreenState extends ConsumerState<ShelfScreen> {
   bool _importing = false;
+  String? _downloadingId;
 
   Future<void> _importBook() async {
     if (_importing) return;
@@ -104,6 +108,37 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
       ok = false;
     }
     if (!ok && mounted) _snack('未能打开浏览器，链接：$url', long: true);
+  }
+
+  /// 把导入书的正文另存到本机（PC 上弹出系统「另存为」，默认 .txt）。
+  Future<void> _download(ShelfBook book) async {
+    if (_downloadingId != null) return;
+    final text = await ref.read(shelfProvider.notifier).readText(book);
+    if (!mounted) return;
+    if (text == null || text.isEmpty) {
+      _snack('这本书没有可下载的正文。');
+      return;
+    }
+    setState(() => _downloadingId = book.id);
+    try {
+      final safeTitle = book.title
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+          .trim();
+      final fileName = (safeTitle.isEmpty ? '未命名' : safeTitle) + '.txt';
+      final uri = await FilePicker.saveFile(
+        dialogTitle: '下载《${book.title}》',
+        fileName: fileName,
+        mimeType: 'text/plain',
+        bytes: Uint8List.fromList(utf8.encode(text)),
+      );
+      if (uri == null) return;
+      final path = uri.scheme == 'file' ? uri.toFilePath() : uri.toString();
+      _snack('已下载到：$path', long: true);
+    } catch (e) {
+      _snack('下载失败：$e', long: true);
+    } finally {
+      if (mounted) setState(() => _downloadingId = null);
+    }
   }
 
   Future<void> _remove(ShelfBook book) async {
@@ -266,6 +301,11 @@ class _ShelfScreenState extends ConsumerState<ShelfScreen> {
                         _ShelfRow(
                           book: book,
                           onOpen: () => _openBook(book),
+                          onDownload:
+                              book.fromMarket || !book.readable
+                                  ? null
+                                  : () => _download(book),
+                          downloading: _downloadingId == book.id,
                           onRename:
                               book.fromMarket ? null : () => _rename(book),
                           onDeconstruct:
@@ -342,6 +382,8 @@ class _ShelfRow extends StatelessWidget {
   const _ShelfRow({
     required this.book,
     required this.onOpen,
+    required this.onDownload,
+    required this.downloading,
     required this.onRename,
     required this.onDeconstruct,
     required this.onRemove,
@@ -349,6 +391,8 @@ class _ShelfRow extends StatelessWidget {
 
   final ShelfBook book;
   final VoidCallback onOpen;
+  final VoidCallback? onDownload;
+  final bool downloading;
   final VoidCallback? onRename;
   final VoidCallback? onDeconstruct;
   final VoidCallback onRemove;
@@ -483,6 +527,23 @@ class _ShelfRow extends StatelessWidget {
                         size: 16,
                         color: MoxiapTheme.inkMuted,
                       ),
+                      splashRadius: 16,
+                    ),
+                  if (onDownload != null)
+                    IconButton(
+                      onPressed: downloading ? null : onDownload,
+                      tooltip: '下载到本机',
+                      icon: downloading
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 1.6),
+                            )
+                          : const Icon(
+                              Icons.file_download_outlined,
+                              size: 16,
+                              color: MoxiapTheme.inkMuted,
+                            ),
                       splashRadius: 16,
                     ),
                   if (onRename != null)
